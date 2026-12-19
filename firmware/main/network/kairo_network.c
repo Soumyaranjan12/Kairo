@@ -56,7 +56,7 @@ esp_err_t kairo_network_set_credentials(const char *ssid,const char *password){
  esp_err_t e=nvs_set_str(h,"wifi_ssid",ssid);if(e==ESP_OK)e=nvs_set_str(h,"wifi_pass",password);
  if(e==ESP_OK)e=nvs_commit(h);nvs_close(h);if(e!=ESP_OK)return e;
  if(!s_initialized){e=kairo_network_init();if(e!=ESP_OK)return e;}
- (void)esp_wifi_disconnect();
+ s_retries=10;(void)esp_wifi_disconnect();
  wifi_config_t w={0};memcpy(w.sta.ssid,ssid,sn);memcpy(w.sta.password,password,pn);
  ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA,&w),TAG,"set Wi-Fi credentials");
  s_retries=0;return esp_wifi_connect();
