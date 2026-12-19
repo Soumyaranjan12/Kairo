@@ -20,6 +20,12 @@ Secure Boot and flash-encryption provisioning burn eFuses and can permanently re
 
 The repository does not contain a signing key and the current development build does not enable Secure Boot. Therefore OTA is intentionally unavailable until that release ceremony is completed.
 
+## Persistent data and recovery
+
+- Firmware boot never automatically erases the NVS partition. If NVS initialization reports no free pages or an incompatible version, startup stops and logs the failure rather than silently destroying saved Wi-Fi credentials or device state.
+- NVS recovery is a deliberate service action. Back up any recoverable device data first, then use a documented recovery image/procedure on a test unit before applying it to a user's device.
+- The current BLE management implementation maintains single-client protocol state; NimBLE is configured for one concurrent connection. Do not increase the connection limit until per-connection notification, pairing and pending-request state is implemented and tested.
+
 ## Partition map
 
 The current map reserves NVS, OTA metadata, two 3 MiB app slots, SPIFFS storage and a small coredump area in the first 8 MiB. This is a conservative baseline, not a final storage allocation. Validate it against the actual device and the final app/runtime size before flashing.
