@@ -59,18 +59,18 @@ Reference hardware-test bus speed: 400 kHz. The bus is shared by touch, both aud
 ## Display bring-up constraints
 
 - Controller: JD9853, not a generic ST7789 driver.
-- Visible resolution: 240 × 296 portrait.
+- Physical panel address space: 240 × 296; Kairo UI orientation: 296 × 240 landscape (MADCTL axis swap enabled).
 - Pixel format: RGB565; the working hardware-test init table writes COLMOD 0x05.
 - The hardware-test panel configuration uses BGR endianness; its README records MADCTL 0x08 (BGR, no mirroring).
 - The separate board guide describes a different low-level init path and reports MADCTL 0x40. Do not combine those settings. Kairo should use the JD9853 component configuration as a coherent set, then verify color bars and asymmetric text on the physical panel.
-- Keep portrait orientation for initial bring-up. Landscape has documented address-window offsets and edge artifacts.
+- Kairo's product UI is landscape (296 × 240). The panel's native address space remains 240 × 296; enable MADCTL axis swap through the LVGL port and validate all four edges, color bars, and touch calibration on the physical unit. The upstream reference reports possible edge artifacts, so hardware acceptance is still required.
 
 ## Touch constraints
 
 - CST810 reads five bytes starting at register 0x02.
 - A nonzero low nibble in the first byte indicates a touch.
 - Raw coordinates are not screen coordinates and the touch sensor is rotated relative to the display.
-- Do not hard-code the reference unit's approximate transform. Implement a three-point calibration flow with at least one off-diagonal point, persist calibration, and clamp to 240 × 296.
+- Do not hard-code the reference unit's approximate transform. Implement a three-point calibration flow with at least one off-diagonal point, persist calibration, and clamp to the active landscape UI bounds (296 × 240).
 
 ## Audio constraints
 
