@@ -19,7 +19,6 @@
   let notice = $state('');
   let error = $state(false);
   let search = $state('');
-  let category = $state('All apps');
   let settings = $state(false);
   let compact = $state(false);
   const bluetoothSupported = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
@@ -101,7 +100,7 @@
       <section class="features"><button onclick={()=>go('apps')}><span class="feature-icon rose">▦</span><b>Discover apps</b><small>Find new ways to play, learn and create.</small><i>↗</i></button><button onclick={()=>go('firmware')}><span class="feature-icon amber">↥</span><b>Firmware updates</b><small>Explore compatible system releases.</small><i>↗</i></button><button onclick={()=>go('device')}><span class="feature-icon violet">⌘</span><b>Device settings</b><small>Check connection and device capabilities.</small><i>↗</i></button></section>
     {:else if page==='apps'}
       <section class="page-intro"><div class="eyebrow">THE KAIRO COLLECTION</div><h1>Find your <em>next favorite.</em></h1><p>A growing collection of experiences made for your Cheeko Gotchi.</p></section>
-      <section class="toolbar"><div class="search"><span>⌕</span><input bind:value={search} placeholder="Search apps…" aria-label="Search apps"/></div><div class="filters">{#each ['All apps','Games','Productivity','Utilities'] as c}<button class:selected={category===c} onclick={()=>category=c}>{c}</button>{/each}</div></section>
+      <section class="toolbar"><div class="search"><span>⌕</span><input bind:value={search} placeholder="Search apps…" aria-label="Search apps"/></div></section>
       {#if connected}
         {#if installedApps.filter((id)=>id.toLowerCase().includes(search.toLowerCase())).length}
           <section class="installed-apps">{#each installedApps.filter((id)=>id.toLowerCase().includes(search.toLowerCase())) as id}<article class="installed-app"><span class="app-glyph">✳</span><div><b>{id}</b><small>Installed on your Cheeko Gotchi · Lua app</small></div><button class="btn primary" onclick={()=>{appId=id;void launchApp();}} disabled={appBusy}>Run app ↗</button></article>{/each}</section>
