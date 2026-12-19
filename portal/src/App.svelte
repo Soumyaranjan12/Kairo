@@ -1,8 +1,6 @@
 <script lang="ts">
   import FirmwareFlasher from './FirmwareFlasher.svelte';
   import { KairoBleClient, type KairoInfo, type KairoStatus } from './kairoBle';
-  type SerialPortLike = { open: (options: { baudRate: number }) => Promise<void>; close: () => Promise<void>; getInfo?: () => { usbVendorId?: number; usbProductId?: number } };
-  type WebSerial = { requestPort: () => Promise<SerialPortLike> };
   type Page = 'overview' | 'apps' | 'firmware' | 'device';
   let page = $state<Page>('overview');
   let kairo = $state<KairoBleClient | null>(null);
@@ -11,9 +9,6 @@
   let installedApps = $state<string[]>([]);
   let appBusy = $state(false);
   let appId = $state('hello');
-  let usbPort = $state<SerialPortLike | null>(null);
-  let usbConnected = $state(false);
-  let usbPortInfo = $state('');
   let connected = $state(false);
   let connecting = $state(false);
   let notice = $state('');
@@ -22,7 +17,6 @@
   let settings = $state(false);
   let compact = $state(false);
   const bluetoothSupported = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
-  const serialSupported = typeof navigator !== 'undefined' && 'serial' in navigator;
   const titles: Record<Page,string> = { overview:'Overview', apps:'App store', firmware:'Firmware center', device:'My device' };
   const nav: {id:Page;label:string;icon:string}[] = [{id:'overview',label:'Overview',icon:'⌂'},{id:'apps',label:'App store',icon:'▦'},{id:'firmware',label:'Firmware',icon:'↥'},{id:'device',label:'My device',icon:'◉'}];
   function announce(value:string, isError=false) { notice=value; error=isError; }
@@ -56,11 +50,6 @@
     go('firmware');
     announce('Firmware Center is where USB identification and flashing happen. Select the ESP32-S3 port, identify the ROM bootloader, then choose the Kairo firmware bundle.');
   }
-  function disconnectUsbDevice() {
-    const port=usbPort; usbPort=null; usbConnected=false; usbPortInfo='';
-    if (port) void port.close().catch(()=>{});
-    announce('USB serial port closed.');
-  }
 </script>
 <svelte:head><title>Kairo — Your companion, connected</title><meta name="description" content="The control center for your Kairo-powered Cheeko Gotchi." /></svelte:head>
 <div class="shell" class:compact>
@@ -73,7 +62,7 @@
     <button class="settings-link" onclick={()=>settings=true}>⚙　Settings</button><div class="side-foot">KAIRO PORTAL <span>0.2.0</span></div>
   </aside>
   <main>
-    <header><div class="crumb">WORKSPACE <b>/</b> {titles[page]}</div><div class="top-actions"><span class="connection"><i class:online={connected || usbConnected}></i>{connected?'Bluetooth connected':usbConnected?'USB connected':'No device connected'}</span>{#if connected}<button class="btn outline" onclick={disconnectDevice}>Disconnect BLE</button>{:else}<button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'＋ Connect BLE'}</button>{/if}{#if usbConnected}<button class="btn outline" onclick={disconnectUsbDevice}>Disconnect USB</button>{:else}<button class="btn outline" onclick={connectUsbDevice} disabled={connecting}>Connect USB</button>{/if}<button class="profile" onclick={()=>settings=true}>K</button></div></header>
+    <header><div class="crumb">WORKSPACE <b>/</b> {titles[page]}</div><div class="top-actions"><span class="connection"><i class:online={connected}></i>{connected?'Bluetooth connected':'No device connected'}</span>{#if connected}<button class="btn outline" onclick={disconnectDevice}>Disconnect BLE</button>{:else}<button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'＋ Connect BLE'}</button>{/if}<button class="btn outline" onclick={connectUsbDevice}>USB firmware flasher</button><button class="profile" onclick={()=>settings=true}>K</button></div></header>
     {#if notice}<div class:bad={error} class="notice"><span>{error?'!':'i'}</span>{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
     {#if page==='overview'}
       <section class="welcome"><div><div class="eyebrow">YOUR PERSONAL DEVICE HUB</div><h1>Welcome to <em>Kairo.</em></h1><p>Everything your Cheeko Gotchi needs, in one place.</p></div><span class="date-chip">✳　YOUR COMPANION, AT A GLANCE</span></section>
@@ -101,7 +90,7 @@
       <FirmwareFlasher />
     {:else}
       <section class="page-intro"><div class="eyebrow">YOUR COMPANION</div><h1>Meet your <em>device.</em></h1><p>Connection, identity and hardware information for your Cheeko Gotchi.</p></section>
-      <section class="device-layout"><article class="device-card"><div class="device-card-head"><span class="eyebrow">DEVICE PROFILE</span><small class:good={connected}>{connected?'● CONNECTED':'● NOT CONNECTED'}</small></div><div class="device-drawing"><div class="device-ring"></div><div class="device-screen"><b>••</b><i>⌣</i></div></div><h2>{connected?(kairo?.name||'Cgotchi'):'Cheeko Gotchi'}</h2><p>Your Kairo companion</p>{#if connected}<button class="btn outline full" onclick={disconnectDevice}>Disconnect device</button>{:else}<button class="btn primary full" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect device'}</button>{/if}</article><article class="details"><div class="eyebrow">DEVICE INFORMATION</div><div class="detail"><span>Device name</span><b>{kairo?.name||'Cheeko Gotchi'}</b></div><div class="detail"><span>Connection</span><b>{connected?'Bluetooth LE':usbConnected?'USB Serial':'—'}</b></div><div class="detail"><span>USB port</span><b>{usbConnected?usbPortInfo:'Not connected'}</b></div><div class="detail"><span>Device identifier</span><b>{kairo?.id?kairo.id.slice(0,12)+'…':'—'}</b></div><div class="detail"><span>Firmware version</span><b>{deviceInfo?.firmware||"Not available"}</b></div><div class="detail"><span>Hardware revision</span><b>{deviceInfo?.hardware||"Not available"}</b></div><div class="detail"><span>Device model</span><b>{deviceInfo?.model||"—"}</b></div><div class="detail"><span>Display</span><b>{deviceStatus?.display||"—"}</b></div><div class="detail"><span>Touch</span><b>{deviceStatus?.touch||"—"}</b></div><div class="detail"><span>Motion</span><b>{deviceStatus?.motion||"—"}</b></div><div class="detail"><span>Audio</span><b>{deviceStatus?.audio||"—"}</b></div><div class="protocol"><b>ⓘ</b><p>Encrypted Kairo GATT protocol connected. Metadata and app inventory are read directly from firmware.</p></div><div class="detail"><span>Installed apps</span><b>{installedApps.length}</b></div><div class="app-list">{#each installedApps as id}<span>{id}</span>{:else}<span>No apps reported by device</span>{/each}</div><div class="launch-app"><label for="app-id">Launch installed app</label><div><input id="app-id" bind:value={appId} placeholder="hello"/><button class="btn primary" onclick={launchApp} disabled={!connected||appBusy}>{appBusy?"Sending…":"Run app"}</button></div></div><button class="btn outline full" onclick={refreshDevice} disabled={!connected}>Refresh device data</button></article></section>
+      <section class="device-layout"><article class="device-card"><div class="device-card-head"><span class="eyebrow">DEVICE PROFILE</span><small class:good={connected}>{connected?'● CONNECTED':'● NOT CONNECTED'}</small></div><div class="device-drawing"><div class="device-ring"></div><div class="device-screen"><b>••</b><i>⌣</i></div></div><h2>{connected?(kairo?.name||'Cgotchi'):'Cheeko Gotchi'}</h2><p>Your Kairo companion</p>{#if connected}<button class="btn outline full" onclick={disconnectDevice}>Disconnect device</button>{:else}<button class="btn primary full" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect device'}</button>{/if}</article><article class="details"><div class="eyebrow">DEVICE INFORMATION</div><div class="detail"><span>Device name</span><b>{kairo?.name||'Cheeko Gotchi'}</b></div><div class="detail"><span>Connection</span><b>{connected?'Bluetooth LE':'—'}</b></div><div class="detail"><span>USB firmware</span><b>Manage in Firmware Center</b></div><div class="detail"><span>Device identifier</span><b>{kairo?.id?kairo.id.slice(0,12)+'…':'—'}</b></div><div class="detail"><span>Firmware version</span><b>{deviceInfo?.firmware||"Not available"}</b></div><div class="detail"><span>Hardware revision</span><b>{deviceInfo?.hardware||"Not available"}</b></div><div class="detail"><span>Device model</span><b>{deviceInfo?.model||"—"}</b></div><div class="detail"><span>Display</span><b>{deviceStatus?.display||"—"}</b></div><div class="detail"><span>Touch</span><b>{deviceStatus?.touch||"—"}</b></div><div class="detail"><span>Motion</span><b>{deviceStatus?.motion||"—"}</b></div><div class="detail"><span>Audio</span><b>{deviceStatus?.audio||"—"}</b></div><div class="protocol"><b>ⓘ</b><p>Encrypted Kairo GATT protocol connected. Metadata and app inventory are read directly from firmware.</p></div><div class="detail"><span>Installed apps</span><b>{installedApps.length}</b></div><div class="app-list">{#each installedApps as id}<span>{id}</span>{:else}<span>No apps reported by device</span>{/each}</div><div class="launch-app"><label for="app-id">Launch installed app</label><div><input id="app-id" bind:value={appId} placeholder="hello"/><button class="btn primary" onclick={launchApp} disabled={!connected||appBusy}>{appBusy?"Sending…":"Run app"}</button></div></div><button class="btn outline full" onclick={refreshDevice} disabled={!connected}>Refresh device data</button></article></section>
     {/if}
     <footer>© 2026 KAIRO · A SAMOCHI PROJECT <span>MADE FOR YOUR LITTLE WORLD　✳</span></footer>
   </main>
