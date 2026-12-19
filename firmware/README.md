@@ -23,7 +23,7 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
-The initial firmware is intentionally a bootable foundation only. It reports chip and build information over the serial console. Display, touch, audio, microphone, accelerometer, BLE management, ANCS, app runtime, OTA and USB flashing are not claimed as implemented.
+The current firmware reports chip/build information, applies safe GPIO defaults (power latch low, speaker amplifier and display backlight off), initializes the shared 400 kHz I²C bus, and probes the four documented peripheral addresses. This is a board-discovery foundation only: display, touch, audio, microphone, accelerometer data acquisition, BLE management, ANCS, app runtime, OTA and USB flashing are not yet implemented.
 
 ## Implementation sequence
 
