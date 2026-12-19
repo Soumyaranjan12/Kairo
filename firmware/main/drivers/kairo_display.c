@@ -1,5 +1,6 @@
 #include "kairo_display.h"
 #include <stdint.h>
+#include <stdio.h>
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
@@ -135,7 +136,7 @@ esp_err_t kairo_display_show_notification(const char *app,const char *title,cons
   lv_obj_set_style_border_color(s_notification_card,lv_color_hex(0xE11D48),0);lv_obj_set_style_radius(s_notification_card,10,0);
   s_notification_title=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_title,8,8);
   s_notification_body=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_body,8,34);
-  lv_obj_set_width(s_notification_body,184);lv_label_set_long_mode(s_notification_body,LV_LABEL_LONG_MODE_DOT);
+  lv_obj_set_width(s_notification_body,184);
  }
  char heading[96];snprintf(heading,sizeof(heading),"%s  •  %s",app&&app[0]?app:"NOTIFICATION",title&&title[0]?title:"New alert");
  lv_label_set_text(s_notification_title,heading);
