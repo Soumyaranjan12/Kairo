@@ -1,0 +1,25 @@
+# Kairo firmware security and release gates
+
+## OTA design
+
+- Two OTA application slots are reserved in the conservative 8 MiB partition map. The same map fits a 16 MiB part but intentionally leaves the upper half unused until the physical flash capacity is verified.
+- The OTA installer accepts only Kairo GitHub Release asset URLs and uses ESP-IDF HTTPS OTA with the certificate bundle.
+- The installer is compile-time gated behind hardware Secure Boot. In a non-secure build it returns `ESP_ERR_NOT_SUPPORTED`; no OTA command is exposed over BLE.
+- Production OTA images must be signed with the Kairo Secure Boot V2 signing key. The bootloader must verify signatures before booting a candidate image, and rollback must be enabled.
+
+## Provisioning is deliberately not automated
+
+Secure Boot and flash-encryption provisioning burn eFuses and can permanently restrict debugging and recovery. Do not enable either feature from a normal firmware build or CI job. Before production provisioning:
+
+1. Verify the exact flash size and partition table on the physical unit.
+2. Generate the signing key on a controlled offline system; never commit it or put it in ordinary CI logs.
+3. Extract and embed the public verification key in the bootloader build.
+4. Create and test signed bootloader, partition table and application images on a sacrificial board.
+5. Confirm recovery, rollback, serial flashing policy, JTAG policy and key backup procedures.
+6. Only then provision Secure Boot V2 on production hardware.
+
+The repository does not contain a signing key and the current development build does not enable Secure Boot. Therefore OTA is intentionally unavailable until that release ceremony is completed.
+
+## Partition map
+
+The current map reserves NVS, OTA metadata, two 3 MiB app slots, SPIFFS storage and a small coredump area in the first 8 MiB. This is a conservative baseline, not a final storage allocation. Validate it against the actual device and the final app/runtime size before flashing.
