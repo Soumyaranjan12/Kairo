@@ -62,7 +62,7 @@
       await activeLoader.flashId();
       const detectedSize = await activeLoader.detectFlashSize();
       if (!detectedSize) throw new Error('Could not identify SPI flash capacity from its JEDEC ID. Flashing is blocked.');
-      const sizeMatch = /^(\\d+)\\s*MB$/i.exec(detectedSize);
+      const sizeMatch = /^(\d+)\s*MB$/i.exec(detectedSize);
       if (!sizeMatch) throw new Error('Unrecognized detected flash capacity: ' + detectedSize + '. Flashing is blocked.');
       const sizeMiB = Number(sizeMatch[1]);
       detectedFlashBytes = sizeMiB * 1024 * 1024;
