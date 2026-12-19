@@ -1,6 +1,7 @@
 #include "cheeko_board.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "driver/gpio.h"
