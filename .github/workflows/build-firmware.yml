@@ -1,10 +1,6 @@
 name: Build Kairo firmware
 
 on:
-  push:
-    paths:
-      - "firmware/**"
-      - ".github/workflows/build-firmware.yml"
   pull_request:
     paths:
       - "firmware/**"
