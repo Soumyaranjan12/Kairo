@@ -63,6 +63,7 @@
       const description = await loader.main();
       chip = String(description || 'ESP32 connected');
       log('Detected chip: ' + chip);
+      if (!chip.toLowerCase().includes('esp32-s3')) throw new Error('Wrong target chip. This firmware bundle is built for ESP32-S3 only; detected: ' + chip);
       status = 'Writing firmware images…';
       await loader.writeFlash({
         fileArray: await Promise.all(files.map(async item => ({ data: await fileToBytes(item.file), address: item.offset }))),
