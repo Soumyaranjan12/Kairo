@@ -10,6 +10,10 @@ This is the canonical firmware source maintained in the Kairo repository. It doe
 - Target: **ESP32-S3**
 - Build system: ESP-IDF CMake / `idf.py`
 
+## Board reference
+
+See [Cheeko Gotchi v1.2 board reference](BOARD-CHEEKO-GOTCHI-V1.2.md) for the source-reconciled GPIO map, buses, peripheral identities, bring-up constraints, and unresolved hardware discrepancies. Flash capacity and display orientation/color order must be validated on the physical unit before finalizing partitions or display settings.
+
 ## Build
 
 Run from this directory in an ESP-IDF 5.5.2 environment:
