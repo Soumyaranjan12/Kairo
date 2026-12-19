@@ -102,7 +102,15 @@
     {:else if page==='apps'}
       <section class="page-intro"><div class="eyebrow">THE KAIRO COLLECTION</div><h1>Find your <em>next favorite.</em></h1><p>A growing collection of experiences made for your Cheeko Gotchi.</p></section>
       <section class="toolbar"><div class="search"><span>⌕</span><input bind:value={search} placeholder="Search apps…" aria-label="Search apps"/></div><div class="filters">{#each ['All apps','Games','Productivity','Utilities'] as c}<button class:selected={category===c} onclick={()=>category=c}>{c}</button>{/each}</div></section>
-      <section class="empty"><div class="empty-icon">✳</div><div class="eyebrow">A FRESH START</div><h2>Good things are <em>loading.</em></h2><p>The Kairo app collection is being prepared. Published apps will appear here with screenshots, details and device compatibility.</p><div class="tags"><span>GAMES</span><span>TOOLS</span><span>PERSONALIZE</span></div></section>
+      {#if connected}
+        {#if installedApps.filter((id)=>id.toLowerCase().includes(search.toLowerCase())).length}
+          <section class="installed-apps">{#each installedApps.filter((id)=>id.toLowerCase().includes(search.toLowerCase())) as id}<article class="installed-app"><span class="app-glyph">✳</span><div><b>{id}</b><small>Installed on your Cheeko Gotchi · Lua app</small></div><button class="btn primary" onclick={()=>{appId=id;void launchApp();}} disabled={appBusy}>Run app ↗</button></article>{/each}</section>
+        {:else}
+          <section class="empty"><div class="empty-icon">⌕</div><div class="eyebrow">APP INVENTORY</div><h2>No matching <em>apps.</em></h2><p>{installedApps.length?'Try a different search.':'Your device has not reported any installed apps yet.'}</p></section>
+        {/if}
+      {:else}
+        <section class="empty"><div class="empty-icon">✳</div><div class="eyebrow">CONNECT YOUR COMPANION</div><h2>Your apps live on <em>your device.</em></h2><p>Connect your Kairo over Bluetooth to load its installed app inventory and launch local experiences.</p><button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect Kairo'}</button></section>
+      {/if}
     {:else if page==='firmware'}
       <FirmwareFlasher />
     {:else}
