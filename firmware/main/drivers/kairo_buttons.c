@@ -1,5 +1,8 @@
 #include "kairo_buttons.h"
 #include "driver/gpio.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 esp_err_t kairo_buttons_init(void) {
  const uint64_t mask=(1ULL<<0)|(1ULL<<3)|(1ULL<<37)|(1ULL<<39)|(1ULL<<40);
  const gpio_config_t cfg={.pin_bit_mask=mask,.mode=GPIO_MODE_INPUT,.pull_up_en=GPIO_PULLUP_DISABLE,
@@ -20,4 +23,5 @@ void kairo_buttons_power_off(void) {
  vTaskDelay(pdMS_TO_TICKS(150));
  // GPIO2 high is the board's power-off latch signal. Keep low during normal operation.
  gpio_set_level(2,1);
+ for(;;) vTaskDelay(portMAX_DELAY);
 }
