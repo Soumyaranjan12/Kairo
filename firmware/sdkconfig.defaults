@@ -10,16 +10,14 @@ CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 # Cheeko Gotchi v1.2 uses the ESP32-S3 native USB-Serial/JTAG interface.
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 
-# Flash capacity is intentionally not forced here: source references disagree
-# between 8 MB observed on some units and 16 MB nominal. Verify with esptool
-# before defining a production partition table.
+# Flash is configured conservatively for 8 MiB; a larger part still uses this safe 8 MiB map.
+# Verify the physical chip before any production provisioning.
 
 # NimBLE peripheral for encrypted Kairo device discovery.
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
 CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
 CONFIG_BT_NIMBLE_MAX_CONNECTIONS=2
-CONFIG_BT_NIMBLE_SM_BONDING=y
 CONFIG_BT_NIMBLE_SM_SC=y
 
 # Conservative 8 MiB layout supports units reported as either 8 MiB or 16 MiB.

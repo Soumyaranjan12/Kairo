@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
+#include "esp_check.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "host/ble_hs.h"
@@ -75,7 +76,8 @@ static int gap_event(struct ble_gap_event *ev,void *arg) {
  switch(ev->type){
  case BLE_GAP_EVENT_CONNECT:
   if(ev->connect.status==0){s_conn=ev->connect.conn_handle;ESP_LOGI(TAG,"BLE connected; initiating encrypted pairing");ble_gap_security_initiate(s_conn);}
-  else advertise();break;
+  else { advertise(); }
+  break;
  case BLE_GAP_EVENT_DISCONNECT:
   ESP_LOGI(TAG,"BLE disconnected reason=%d",ev->disconnect.reason);s_conn=BLE_HS_CONN_HANDLE_NONE;s_notify_enabled=false;advertise();break;
  case BLE_GAP_EVENT_SUBSCRIBE:
