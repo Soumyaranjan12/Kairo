@@ -10,6 +10,10 @@
 #include "lua.h"
 #include "lauxlib.h"
 #include "lualib.h"
+#include "drivers/kairo_accel.h"
+#include "drivers/kairo_audio.h"
+#include "drivers/kairo_display.h"
+#include "network/kairo_network.h"
 #define LUA_MEMORY_LIMIT (256U*1024U)
 #define LUA_SCRIPT_LIMIT (32U*1024U)
 #define LUA_INSTRUCTION_BUDGET 200000
@@ -24,6 +28,29 @@ static void *limited_alloc(void *ud,void *ptr,size_t old_size,size_t new_size){
 }
 static int l_kairo_log(lua_State *L){const char *msg=luaL_checkstring(L,1);ESP_LOGI(TAG,"app: %s",msg);return 0;}
 static void budget_hook(lua_State *L,lua_Debug *ar){(void)ar;s_budget-=1000;if(s_budget<=0)luaL_error(L,"execution budget exceeded");}
+static int l_kairo_accel(lua_State *L){
+ int16_t x=0,y=0,z=0;esp_err_t e=kairo_accel_read(&x,&y,&z);
+ if(e!=ESP_OK)return luaL_error(L,"accelerometer unavailable: %s",esp_err_to_name(e));
+ lua_pushinteger(L,x);lua_pushinteger(L,y);lua_pushinteger(L,z);return 3;
+}
+static int l_kairo_tone(lua_State *L){
+ lua_Integer hz=luaL_checkinteger(L,1),ms=luaL_checkinteger(L,2);
+ if(hz<100||hz>4000||ms<1||ms>1000)return luaL_error(L,"tone range: 100-4000 Hz, 1-1000 ms");
+ lua_pushboolean(L,kairo_audio_play_tone((uint16_t)hz,(uint16_t)ms)==ESP_OK);return 1;
+}
+static int l_kairo_notify(lua_State *L){
+ const char *title=luaL_checkstring(L,1);const char *body=luaL_optstring(L,2,"");
+ lua_pushboolean(L,kairo_display_show_notification("Kairo App",title,body)==ESP_OK);return 1;
+}
+static int l_kairo_status(lua_State *L){
+ const char *status=luaL_checkstring(L,1);
+ lua_pushboolean(L,kairo_display_set_status(status)==ESP_OK);return 1;
+}
+static int l_kairo_network_status(lua_State *L){
+ char status[128]={0};esp_err_t e=kairo_network_status_json(status,sizeof(status));
+ if(e!=ESP_OK)return luaL_error(L,"network status unavailable");
+ lua_pushstring(L,status);return 1;
+}
 static void open_sandbox(lua_State *L){
  luaL_requiref(L,LUA_GNAME,luaopen_base,1);lua_pop(L,1);
  luaL_requiref(L,LUA_TABLIBNAME,luaopen_table,1);lua_pop(L,1);
@@ -32,7 +59,14 @@ static void open_sandbox(lua_State *L){
  luaL_requiref(L,LUA_UTF8LIBNAME,luaopen_utf8,1);lua_pop(L,1);
  lua_pushnil(L);lua_setglobal(L,"dofile");lua_pushnil(L);lua_setglobal(L,"loadfile");
  lua_pushnil(L);lua_setglobal(L,"load");lua_pushnil(L);lua_setglobal(L,"collectgarbage");
- lua_newtable(L);lua_pushcfunction(L,l_kairo_log);lua_setfield(L,-2,"log");lua_setglobal(L,"kairo");
+ lua_newtable(L);
+ lua_pushcfunction(L,l_kairo_log);lua_setfield(L,-2,"log");
+ lua_pushcfunction(L,l_kairo_accel);lua_setfield(L,-2,"read_accel");
+ lua_pushcfunction(L,l_kairo_tone);lua_setfield(L,-2,"play_tone");
+ lua_pushcfunction(L,l_kairo_notify);lua_setfield(L,-2,"notify");
+ lua_pushcfunction(L,l_kairo_status);lua_setfield(L,-2,"set_status");
+ lua_pushcfunction(L,l_kairo_network_status);lua_setfield(L,-2,"network_status");
+ lua_setglobal(L,"kairo");
 }
 esp_err_t kairo_runtime_run(const char *script,size_t length){
  if(!script||!length||length>LUA_SCRIPT_LIMIT)return ESP_ERR_INVALID_SIZE;
