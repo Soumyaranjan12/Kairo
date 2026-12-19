@@ -29,6 +29,14 @@ jobs:
           idf.py set-target esp32s3
           idf.py build
           python "$IDF_PATH/components/spiffs/spiffsgen.py" 1900544 apps build/apps.spiffs.bin
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = Path("build/flasher_args.json")
+          data = json.loads(manifest.read_text())
+          data.setdefault("flash_files", {})["0x620000"] = "apps.spiffs.bin"
+          manifest.write_text(json.dumps(data, indent=2) + "\\n")
+          PY
 
       - name: Upload firmware images
         uses: actions/upload-artifact@v4
