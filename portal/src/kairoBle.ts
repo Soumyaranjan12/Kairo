@@ -1,0 +1,129 @@
+export const KAIRO_SERVICE = '7d4a0001-8b2e-4a5d-9c61-6b2f4b3a0001';
+const INFO_UUID = '7d4a0002-8b2e-4a5d-9c61-6b2f4b3a0001';
+const STATUS_UUID = '7d4a0003-8b2e-4a5d-9c61-6b2f4b3a0001';
+const COMMAND_UUID = '7d4a0004-8b2e-4a5d-9c61-6b2f4b3a0001';
+const RESPONSE_UUID = '7d4a0005-8b2e-4a5d-9c61-6b2f4b3a0001';
+
+type Characteristic = {
+  readValue(): Promise<DataView>;
+  writeValueWithResponse(value: BufferSource): Promise<void>;
+  startNotifications(): Promise<Characteristic>;
+  addEventListener(type: 'characteristicvaluechanged', listener: (event: Event) => void): void;
+  value?: DataView;
+};
+type Service = { getCharacteristic(uuid: string): Promise<Characteristic> };
+type GattServer = {
+  connect(): Promise<GattServer>;
+  disconnect(): void;
+  getPrimaryService(uuid: string): Promise<Service>;
+};
+export type KairoDevice = {
+  id: string;
+  name?: string;
+  gatt?: GattServer;
+  addEventListener(type: string, listener: () => void): void;
+};
+type BluetoothApi = { requestDevice(options: {
+  filters: Array<{ namePrefix: string }>;
+  optionalServices: string[];
+}): Promise<KairoDevice> };
+
+export type KairoInfo = { protocol?: number; model?: string; hardware?: string; firmware?: string };
+export type KairoStatus = { state?: string; display?: string; touch?: string; motion?: string; audio?: string };
+export type KairoAppList = { apps: string[] };
+
+export class KairoBleClient {
+  private device: KairoDevice;
+  private server: GattServer;
+  private command!: Characteristic;
+  private response!: Characteristic;
+  private requestId = 0;
+  private pending = new Map<number, { resolve: (value: string) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private decoder = new TextDecoder();
+
+  private constructor(device: KairoDevice, server: GattServer) {
+    this.device = device;
+    this.server = server;
+  }
+
+  static async connect(): Promise<KairoBleClient> {
+    const api = (navigator as Navigator & { bluetooth?: BluetoothApi }).bluetooth;
+    if (!api) throw new Error('Web Bluetooth is unavailable. Use Chrome or Edge over HTTPS.');
+    const device = await api.requestDevice({ filters: [{ namePrefix: 'Kairo' }], optionalServices: [KAIRO_SERVICE] });
+    if (!device.gatt) throw new Error('The selected device does not expose Bluetooth GATT.');
+    const server = await device.gatt.connect();
+    try {
+      const service = await server.getPrimaryService(KAIRO_SERVICE);
+      const client = new KairoBleClient(device, server);
+      client.command = await service.getCharacteristic(COMMAND_UUID);
+      client.response = await service.getCharacteristic(RESPONSE_UUID);
+      await client.response.startNotifications();
+      client.response.addEventListener('characteristicvaluechanged', () => client.onResponse(client.response.value));
+      return client;
+    } catch (error) {
+      server.disconnect();
+      throw error;
+    }
+  }
+
+  get name(): string { return this.device.name || 'Kairo-Cheeko'; }
+  get id(): string { return this.device.id; }
+  onDisconnect(listener: () => void): void { this.device.addEventListener('gattserverdisconnected', listener); }
+  disconnect(): void { this.server.disconnect(); }
+
+  async readInfo(): Promise<KairoInfo> {
+    const service = await this.server.getPrimaryService(KAIRO_SERVICE);
+    return JSON.parse(this.decoder.decode(await (await service.getCharacteristic(INFO_UUID)).readValue())) as KairoInfo;
+  }
+  async readStatus(): Promise<KairoStatus> {
+    const service = await this.server.getPrimaryService(KAIRO_SERVICE);
+    return JSON.parse(this.decoder.decode(await (await service.getCharacteristic(STATUS_UUID)).readValue())) as KairoStatus;
+  }
+  async listApps(): Promise<KairoAppList> {
+    return JSON.parse(await this.request(4, new Uint8Array())) as KairoAppList;
+  }
+  async runApp(appId: string): Promise<{ accepted: boolean; reason?: string }> {
+    if (!/^[a-zA-Z0-9_-]{1,32}$/.test(appId)) throw new Error('Invalid app identifier.');
+    return JSON.parse(await this.request(5, new TextEncoder().encode(appId))) as { accepted: boolean; reason?: string };
+  }
+  async ping(): Promise<{ ok: boolean }> {
+    return JSON.parse(await this.request(1, new Uint8Array())) as { ok: boolean };
+  }
+
+  private async request(opcode: number, payload: Uint8Array): Promise<string> {
+    if (payload.length > 96) throw new Error('Command payload exceeds protocol limit.');
+    const id = (++this.requestId) & 0xffff;
+    const frame = new Uint8Array(6 + payload.length);
+    frame[0] = 1; frame[1] = opcode; frame[2] = id & 0xff; frame[3] = id >>> 8;
+    frame[4] = payload.length & 0xff; frame[5] = payload.length >>> 8; frame.set(payload, 6);
+    const result = new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('Device command timed out.')); }, 8000);
+      this.pending.set(id, { resolve, reject, timer });
+    });
+    try {
+      await this.command.writeValueWithResponse(frame);
+    } catch (error) {
+      const entry = this.pending.get(id);
+      if (entry) { clearTimeout(entry.timer); this.pending.delete(id); entry.reject(error instanceof Error ? error : new Error('BLE write failed.')); }
+    }
+    return result;
+  }
+
+  private onResponse(value?: DataView): void {
+    if (!value || value.byteLength < 6) return;
+    const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    if (bytes[0] !== 1) return;
+    const id = bytes[2] | (bytes[3] << 8);
+    const length = bytes[4] | (bytes[5] << 8);
+    if (length !== bytes.length - 6) return;
+    const entry = this.pending.get(id);
+    if (!entry) return;
+    clearTimeout(entry.timer); this.pending.delete(id);
+    const payload = this.decoder.decode(bytes.slice(6));
+    try {
+      const parsed = JSON.parse(payload) as { accepted?: boolean; reason?: string };
+      if (parsed.accepted === false) entry.reject(new Error(parsed.reason || 'Device rejected the command.'));
+      else entry.resolve(payload);
+    } catch { entry.reject(new Error('Device returned an invalid response.')); }
+  }
+}
