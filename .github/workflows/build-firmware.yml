@@ -21,6 +21,8 @@ jobs:
       image: espressif/idf:v5.5.2
     steps:
       - uses: actions/checkout@v4
+      - name: Validate conservative flash partition map
+        run: python firmware/tools/validate_partition_map.py
       - name: Build ESP32-S3 firmware
         shell: bash
         run: |
