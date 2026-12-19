@@ -1,7 +1,9 @@
 #include "kairo_network.h"
 #include <stdio.h>
+#include <stdbool.h>
 #include <string.h>
 #include "esp_log.h"
+#include "esp_check.h"
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
@@ -39,8 +41,8 @@ esp_err_t kairo_network_init(void){
   esp_err_t se=nvs_get_str(h,"wifi_ssid",ssid,&sn),pe=nvs_get_str(h,"wifi_pass",pass,&pn);
   nvs_close(h);
   if(se==ESP_OK&&pe==ESP_OK&&ssid[0]){
-   wifi_config_t w={0};strncpy((char *)w.sta.ssid,ssid,sizeof(w.sta.ssid)-1);
-   strncpy((char *)w.sta.password,pass,sizeof(w.sta.password)-1);
+   wifi_config_t w={0};memcpy(w.sta.ssid,ssid,strlen(ssid));
+   memcpy(w.sta.password,pass,strlen(pass));
    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA,&w),TAG,"restore Wi-Fi credentials");
    ESP_RETURN_ON_ERROR(esp_wifi_connect(),TAG,"connect stored Wi-Fi");
   }else ESP_LOGI(TAG,"No saved Wi-Fi credentials");
@@ -54,7 +56,7 @@ esp_err_t kairo_network_set_credentials(const char *ssid,const char *password){
  esp_err_t e=nvs_set_str(h,"wifi_ssid",ssid);if(e==ESP_OK)e=nvs_set_str(h,"wifi_pass",password);
  if(e==ESP_OK)e=nvs_commit(h);nvs_close(h);if(e!=ESP_OK)return e;
  if(!s_initialized){e=kairo_network_init();if(e!=ESP_OK)return e;}
- ESP_RETURN_ON_ERROR(esp_wifi_disconnect(),TAG,"disconnect previous AP");
+ (void)esp_wifi_disconnect();
  wifi_config_t w={0};memcpy(w.sta.ssid,ssid,sn);memcpy(w.sta.password,password,pn);
  ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA,&w),TAG,"set Wi-Fi credentials");
  s_retries=0;return esp_wifi_connect();
