@@ -1,6 +1,7 @@
 #include <inttypes.h>
 
 #include "esp_chip_info.h"
+#include "cheeko_board.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_idf_version.h"
@@ -24,6 +25,11 @@ void app_main(void)
     ESP_LOGI(TAG, "Chip: ESP32-S3, %d core(s), revision %d",
              chip_info.cores, chip_info.revision);
     ESP_LOGI(TAG, "Free heap: %" PRIu32 " bytes", esp_get_free_heap_size());
-    ESP_LOGI(TAG, "Firmware foundation booted. Board drivers are not initialized yet.");
+    const esp_err_t board_err = kairo_board_init();
+    if (board_err == ESP_OK) {
+        ESP_LOGI(TAG, "Board safe-state and I2C discovery completed.");
+    } else {
+        ESP_LOGE(TAG, "Board initialization failed: %s", esp_err_to_name(board_err));
+    }
     ESP_LOGI(TAG, "========================================");
 }
