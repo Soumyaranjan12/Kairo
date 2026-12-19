@@ -6,6 +6,11 @@ on:
     paths:
       - 'portal/**'
       - '.github/workflows/deploy-portal.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'portal/**'
+      - '.github/workflows/deploy-portal.yml'
   workflow_dispatch:
 
 permissions:
