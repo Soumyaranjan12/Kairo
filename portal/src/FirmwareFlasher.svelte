@@ -15,6 +15,8 @@
   let chip = $state('Not detected');
   let flashSize = $state('Will be detected by the flasher');
   let error = $state('');
+  let activeTransport: Transport | null = null;
+  let activeLoader: ESPLoader | null = null;
 
   function log(message: string) { logs = [...logs.slice(-99), message]; }
   function fail(message: string) { error = message; status = 'Action required'; log('ERROR: ' + message); }
@@ -25,13 +27,59 @@
       const serial = (navigator as Navigator & { serial?: { requestPort: () => Promise<SerialPortType> } }).serial;
       if (!serial) throw new Error('Web Serial is unavailable. Open this portal in current Chrome or Edge on Windows over HTTPS.');
       selectedPort = await serial.requestPort();
-      status = 'USB port selected. ESP32 bootloader connection happens when flashing starts.';
-      log('USB serial port selected.');
-      connected = true;
+      connected = false;
+      chip = 'Not identified';
+      flashSize = 'Not read yet';
+      status = 'USB port selected. Next, identify the ESP32-S3 bootloader.';
+      log('USB port selected. No chip identity has been assumed.');
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Could not select USB port.';
       if (!message.toLowerCase().includes('cancel')) fail(message);
     }
+  }
+
+  async function identify() {
+    if (!selectedPort) { fail('Select the ESP32 USB port first.'); return; }
+    busy = true;
+    error = '';
+    try {
+      if (activeTransport) {
+        try { await activeTransport.disconnect(); } catch { /* stale session */ }
+      }
+      const terminal = { clean: () => {}, writeLine: (text: string) => log(text), write: (text: string) => log(text) };
+      activeTransport = new Transport(selectedPort, true);
+      activeLoader = new ESPLoader({ transport: activeTransport, baudrate: 115200, terminal, debugLogging: false });
+      status = 'Synchronizing with the ESP32 ROM bootloader…';
+      const description = await activeLoader.main();
+      chip = String(description || 'ESP32 connected');
+      log('Bootloader response: ' + chip);
+      if (!/ESP32-S3/i.test(chip)) {
+        throw new Error('Wrong target. Kairo firmware requires ESP32-S3; detected: ' + chip);
+      }
+      connected = true;
+      flashSize = 'Will be detected by esptool-js during write';
+      status = 'ESP32-S3 identified. Select the matching firmware bundle to continue.';
+      log('ESP32-S3 identity confirmed. No flash contents have been changed.');
+    } catch (e) {
+      connected = false;
+      const message = e instanceof Error ? e.message : 'Could not identify the ESP32-S3.';
+      if (activeTransport) { try { await activeTransport.disconnect(); } catch { /* ignore */ } }
+      activeTransport = null;
+      activeLoader = null;
+      fail(message);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function releasePort() {
+    if (activeTransport) { try { await activeTransport.disconnect(); } catch { /* already closed */ } }
+    activeTransport = null;
+    activeLoader = null;
+    selectedPort = null;
+    connected = false;
+    status = 'USB port released.';
+    log('USB port released.');
   }
 
   async function fileToBytes(file: File): Promise<Uint8Array> {
@@ -41,7 +89,6 @@
   async function flash() {
     if (!selectedPort || !manifestFile || !binaries.length) { fail('Select the USB port, flasher_args.json, and every binary listed in that manifest.'); return; }
     busy = true; progress = 0; error = ''; logs = [];
-    let transport: Transport | null = null;
     try {
       const manifest = JSON.parse(await manifestFile.text()) as { flash_files?: Record<string, string>; flash_settings?: { flash_mode?: string; flash_freq?: string; flash_size?: string } };
       if (!manifest.flash_files || typeof manifest.flash_files !== 'object') throw new Error('Invalid ESP-IDF flasher_args.json: flash_files map is missing.');
@@ -56,14 +103,11 @@
       if (!files.length) throw new Error('No flashable binaries found in manifest.');
       const total = files.reduce((sum, item) => sum + item.file.size, 0);
       log('Preparing ' + files.length + ' images (' + total.toLocaleString() + ' bytes).');
-      status = 'Connecting to ESP32-S3 bootloader…';
-      transport = new Transport(selectedPort, true);
-      const terminal = { clean: () => {}, writeLine: (text: string) => log(text), write: (text: string) => log(text) };
-      const loader = new ESPLoader({ transport, baudrate: 460800, terminal, debugLogging: false });
-      const description = await loader.main();
-      chip = String(description || 'ESP32 connected');
-      log('Detected chip: ' + chip);
-      if (!chip.toLowerCase().includes('esp32-s3')) throw new Error('Wrong target chip. This firmware bundle is built for ESP32-S3 only; detected: ' + chip);
+      if (!activeLoader || !activeTransport || !connected) {
+        await identify();
+      }
+      if (!activeLoader || !activeTransport || !connected) throw new Error('ESP32-S3 bootloader identification did not complete.');
+      const loader = activeLoader;
       status = 'Writing firmware images…';
       await loader.writeFlash({
         fileArray: await Promise.all(files.map(async item => ({ data: await fileToBytes(item.file), address: item.offset }))),
@@ -78,6 +122,8 @@
         },
       });
       await loader.after('hard_reset');
+      if (activeTransport) { try { await activeTransport.disconnect(); } catch { /* reset may close it */ } }
+      activeTransport = null; activeLoader = null; selectedPort = null; connected = false;
       progress = 100;
       flashSize = 'Detected; image bounds checked';
       status = 'Flash operation completed and board reset. Confirm normal boot on the device.';
@@ -85,7 +131,7 @@
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Flashing failed. Check the USB cable, boot mode, and firmware bundle.');
     } finally {
-      if (transport) { try { await transport.disconnect(); } catch { /* already disconnected */ } }
+      if (error && activeTransport) { try { await activeTransport.disconnect(); } catch { /* already disconnected */ } activeTransport = null; activeLoader = null; connected = false; }
       busy = false;
     }
   }
@@ -94,8 +140,9 @@
 <section class="page-intro"><div class="eyebrow">USB FIRMWARE INSTALLER</div><h1>Install Kairo <em>from your browser.</em></h1><p>Flash ESP32-S3 firmware on Windows using Chrome or Edge. No ESP-IDF installation required.</p></section>
 <section class="flasher-grid">
   <article class="flasher-panel">
-    <div class="flasher-step"><span>01</span><div><b>Connect your board</b><small>Use a data-capable USB-C cable. Close serial monitors first.</small></div><button class="btn outline" onclick={connect} disabled={busy || connected}>{connected ? 'Port selected' : 'Select USB port'}</button></div>
-    <div class="flasher-step"><span>02</span><div><b>Choose firmware bundle</b><small>Download and extract the <code>kairo-esp32s3-firmware</code> artifact from a successful GitHub Actions run.</small></div></div>
+    <div class="flasher-step"><span>01</span><div><b>Connect your board</b><small>Use a data-capable USB-C cable. Close serial monitors first.</small></div><button class="btn outline" onclick={connect} disabled={busy || !!selectedPort}>{selectedPort ? 'Port selected' : 'Select USB port'}</button></div>
+    <div class="flasher-step"><span>02</span><div><b>Identify the chip</b><small>Portal synchronizes with the ROM bootloader and verifies ESP32-S3 before enabling writes.</small></div><button class="btn outline" onclick={identify} disabled={busy || !selectedPort || connected}>{busy ? 'Identifying…' : connected ? 'ESP32-S3 identified' : 'Identify ESP32-S3'}</button>{#if selectedPort}<button class="btn outline" onclick={releasePort} disabled={busy}>Release</button>{/if}</div>
+    <div class="flasher-step"><span>03</span><div><b>Choose firmware bundle</b><small>Download and extract the <code>kairo-esp32s3-firmware</code> artifact from a successful GitHub Actions run.</small></div></div>
     <label class="file-picker">ESP-IDF flash manifest <input type="file" accept=".json,application/json" onchange={(e)=>manifestFile=(e.currentTarget.files?.[0] ?? null)} /><small>{manifestFile?.name || 'Choose flasher_args.json'}</small></label>
     <label class="file-picker">Firmware binaries <input type="file" accept=".bin,application/octet-stream" multiple onchange={(e)=>binaries=Array.from(e.currentTarget.files ?? [])} /><small>{binaries.length ? binaries.length + ' binary files selected' : 'Select every .bin file from the extracted artifact'}</small></label>
     <div class="flasher-warning"><b>Before you flash</b><p>Confirm the board is a Cheeko Gotchi v1.2 ESP32-S3 and that the bundle matches its flash layout. If automatic bootloader entry fails, hold BOOT, tap RESET, then release BOOT.</p></div>
@@ -109,7 +156,7 @@
     {#if error}<div class="flash-error">{error}</div>{/if}
   </article>
 </section>
-<p class="flasher-footnote">Important: this is an initial browser flasher integration. The build artifact and board flash layout still require validation on the physical device. Do not use this for production deployment until that validation is complete.</p>
+<p class="flasher-footnote">Chip identity is checked before writing. Flash-size detection is delegated to esptool-js; the current Kairo image uses a conservative 8 MiB partition map. Physical flash capacity and peripheral behavior still require board validation. This is a development image, not a production-secured release.</p>
 
 <style>
   .flasher-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr);gap:14px}.flasher-panel{padding:22px;border:1px solid #30272e;border-radius:11px;background:#131013;min-width:0}.flasher-step{display:flex;align-items:center;gap:13px;padding:13px 0;border-bottom:1px solid #30272e}.flasher-step>span{font:10px 'DM Mono';color:#ef7585;border:1px solid #63313e;border-radius:7px;padding:8px}.flasher-step>div{flex:1}.flasher-step b,.file-picker{font-size:11px}.flasher-step small,.file-picker small{display:block;color:#968a91;font-size:9px;line-height:1.6;margin-top:4px}.flasher-step .btn{white-space:nowrap}.file-picker{display:block;margin-top:17px;color:#cfc3c9}.file-picker input{display:block;width:100%;margin-top:9px;color:#a99da4;font-size:10px}.file-picker input::file-selector-button{background:#281820;color:#f4d9df;border:1px solid #633441;border-radius:6px;padding:8px 10px;margin-right:10px;cursor:pointer}.flasher-warning{margin-top:20px;padding:13px;border:1px solid #65432d;background:#241b15;border-radius:8px}.flasher-warning b{font-size:10px;color:#f0bd83}.flasher-warning p{font-size:9px;line-height:1.7;color:#c1aaa0;margin:6px 0 0}.flash-button{width:100%;margin-top:17px;padding:13px}.status-panel{display:flex;flex-direction:column}.status-title{font-size:20px;font-weight:800;letter-spacing:-.7px;margin:10px 0 17px}.progress-track{height:7px;background:#30272e;border-radius:9px;overflow:hidden}.progress-track div{height:100%;background:linear-gradient(90deg,#c8334b,#ff7b89);transition:width .2s}.progress-meta{display:flex;gap:12px;align-items:flex-start;margin-top:9px}.progress-meta b{font:11px 'DM Mono';color:#ff8c99}.progress-meta span{font-size:9px;line-height:1.6;color:#a99da4}.device-fact{display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px solid #30272e;font-size:9px}.device-fact span{color:#91858d}.device-fact b{text-align:right;overflow-wrap:anywhere}.log-head{display:flex;justify-content:space-between;margin-top:18px;color:#d8a5ad;font:8px 'DM Mono';letter-spacing:1px}.log-head span{color:#8b7e86}.status-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;background:#0b090b;border:1px solid #292229;border-radius:7px;padding:11px;color:#9bc6a9;font:8px/1.7 'DM Mono';margin:9px 0 0}.flash-error{margin-top:12px;padding:10px;background:#2a151a;border:1px solid #713543;border-radius:7px;color:#ff9ba7;font-size:9px}.flasher-footnote{font-size:9px;line-height:1.7;color:#988b93;margin-top:14px}@media(max-width:850px){.flasher-grid{grid-template-columns:1fr}}@media(max-width:540px){.flasher-panel{padding:15px}.flasher-step{flex-wrap:wrap}.flasher-step .btn{margin-left:39px}}
