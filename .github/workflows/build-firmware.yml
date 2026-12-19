@@ -23,6 +23,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate conservative flash partition map
         run: python firmware/tools/validate_partition_map.py
+      - name: Validate development safety invariants
+        run: python firmware/tools/validate_dev_safety.py
       - name: Build ESP32-S3 firmware
         shell: bash
         run: |
