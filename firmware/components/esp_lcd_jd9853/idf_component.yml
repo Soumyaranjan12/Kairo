@@ -1,0 +1,4 @@
+description: "JD9853 ESP LCD panel driver for Kairo / Cheeko Gotchi v1.2"
+version: "1.0.0"
+dependencies:
+  idf: ">=5.5"
