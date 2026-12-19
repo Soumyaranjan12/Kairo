@@ -4,5 +4,5 @@ idf_component_register(
       "drivers/kairo_accel.c" "drivers/kairo_buttons.c" "drivers/kairo_audio.c"
       "drivers/kairo_ble.c" "runtime/kairo_runtime.c" "ota/kairo_ota.c"
  INCLUDE_DIRS "." "board" "drivers" "runtime" "ota"
- REQUIRES driver esp_lcd esp_lcd_jd9853 esp_driver_i2s bt nvs_flash lua esp_https_ota spiffs
+ REQUIRES driver esp_lcd esp_lcd_jd9853 esp_driver_i2s bt nvs_flash lua esp_https_ota spiffs esp_lvgl_port lvgl
 )
