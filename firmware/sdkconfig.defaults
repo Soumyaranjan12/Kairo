@@ -1,0 +1,8 @@
+CONFIG_IDF_TARGET="esp32s3"
+
+# Cheeko Gotchi v1.2 uses external octal PSRAM.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+
+# Keep diagnostic output available during board bring-up.
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
