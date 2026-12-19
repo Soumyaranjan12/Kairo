@@ -34,12 +34,8 @@
     }
   }
 
-  async function fileToBinaryString(file: File): Promise<string> {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let result = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) result += String.fromCharCode(...bytes.subarray(i, i + chunk));
-    return result;
+  async function fileToBytes(file: File): Promise<Uint8Array> {
+    return new Uint8Array(await file.arrayBuffer());
   }
 
   async function flash() {
@@ -75,14 +71,16 @@
         flashFreq: (manifest.flash_settings?.flash_freq || '40m') as '80m' | '40m' | '26m' | '20m',
         eraseAll: false,
         compress: true,
-        reportProgress: (_fileIndex: number, written: number, totalBytes: number) => {
-          progress = Math.min(99, Math.round((written / Math.max(totalBytes, 1)) * 100));
+        reportProgress: (fileIndex: number, written: number, totalBytes: number) => {
+          const completed = files.slice(0, fileIndex).reduce((sum, item) => sum + item.file.size, 0);
+          progress = Math.min(99, Math.round(((completed + written) / Math.max(total, 1)) * 100));
         },
-        calculateMD5Hash: (image: string) => image
       });
+      await loader.after('hard_reset');
       progress = 100;
-      status = 'Flash operation completed. Reset the board and inspect its serial boot log.';
-      log('Flash operation completed. No physical boot validation has been performed.');
+      flashSize = 'Detected; image bounds checked';
+      status = 'Flash operation completed and board reset. Confirm normal boot on the device.';
+      log('Flash operation completed. Physical boot validation is still required.');
     } catch (e) {
       fail(e instanceof Error ? e.message : 'Flashing failed. Check the USB cable, boot mode, and firmware bundle.');
     } finally {
