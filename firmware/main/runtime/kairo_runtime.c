@@ -1,5 +1,6 @@
 #include "kairo_runtime.h"
 #include <stdlib.h>
+#include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
 #include <dirent.h>
