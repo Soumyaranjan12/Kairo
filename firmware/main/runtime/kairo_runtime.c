@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <dirent.h>
+#include <sys/stat.h>
 #include "esp_log.h"
 #include "esp_spiffs.h"
 #include "lua.h"
@@ -60,4 +62,26 @@ esp_err_t kairo_runtime_init(void){
  e=kairo_runtime_run_app("hello");
  if(e==ESP_ERR_NOT_FOUND){ESP_LOGW(TAG,"No installed hello app; running embedded smoke test");return kairo_runtime_run(smoke,sizeof(smoke)-1);}
  return e;
+}
+
+static bool valid_app_id(const char *id){
+ if(!id||!id[0]||strlen(id)>32)return false;
+ for(const char *p=id;*p;p++)if(!((*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||*p=='_'||*p=='-'))return false;
+ return true;
+}
+esp_err_t kairo_runtime_list_apps(char *out,size_t capacity){
+ if(!out||capacity<16)return ESP_ERR_INVALID_ARG;
+ DIR *dir=opendir("/apps");if(!dir)return ESP_ERR_NOT_FOUND;
+ size_t used=(size_t)snprintf(out,capacity,"{\"apps\":[");bool first=true;struct dirent *entry;
+ while((entry=readdir(dir))!=NULL){
+  if(!valid_app_id(entry->d_name))continue;
+  char path[64];snprintf(path,sizeof(path),"/apps/%s",entry->d_name);
+  struct stat st;if(stat(path,&st)!=0||!S_ISDIR(st.st_mode))continue;
+  int n=snprintf(out+used,capacity-used,"%s\"%s\"",first?"":",",entry->d_name);
+  if(n<0||(size_t)n>=capacity-used){closedir(dir);return ESP_ERR_INVALID_SIZE;}
+  used+=(size_t)n;first=false;
+ }
+ closedir(dir);
+ if(used+3>capacity)return ESP_ERR_INVALID_SIZE;
+ memcpy(out+used,"]}",3);return ESP_OK;
 }
