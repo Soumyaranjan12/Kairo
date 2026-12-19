@@ -1,0 +1,53 @@
+name: Build Kairo firmware
+
+on:
+  pull_request:
+    paths:
+      - "firmware/**"
+      - ".github/workflows/build-firmware.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: kairo-firmware-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v5.5.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate conservative flash partition map
+        run: python firmware/tools/validate_partition_map.py
+      - name: Validate development safety invariants
+        run: python firmware/tools/validate_dev_safety.py
+      - name: Build ESP32-S3 firmware
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          cd firmware
+          idf.py set-target esp32s3
+          idf.py build
+          python "$IDF_PATH/components/spiffs/spiffsgen.py" 1900544 apps build/apps.spiffs.bin
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = Path("build/flasher_args.json")
+          data = json.loads(manifest.read_text())
+          data.setdefault("flash_files", {})["0x620000"] = "apps.spiffs.bin"
+          manifest.write_text(json.dumps(data, indent=2) + "\n")
+          PY
+
+      - name: Upload firmware images
+        uses: actions/upload-artifact@v4
+        with:
+          name: kairo-esp32s3-firmware
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            firmware/build/**/*.bin
+            firmware/build/flasher_args.json

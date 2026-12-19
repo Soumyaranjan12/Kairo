@@ -1,0 +1,6 @@
+kairo.log("Hello from a Kairo Lua app")
+kairo.set_status("LUA APP RUNNING")
+local x, y, z = kairo.read_accel()
+kairo.log(string.format("Accelerometer: %d, %d, %d", x, y, z))
+kairo.log(kairo.network_status())
+kairo.notify("Kairo runtime", "Hello app started successfully")
