@@ -22,7 +22,7 @@ The portal is built with Svelte 5 and Vite. It is designed to:
 ## Important implementation constraints
 
 - Web Bluetooth requires a compatible browser and a device firmware GATT service.
-- Desktop USB flashing uses Web Serial in supported Chromium browsers over HTTPS or localhost.
+- Desktop USB serial access uses Web Serial in supported Chromium browsers over HTTPS or localhost; the current portal can request and open a selected serial port at 115200 baud, but firmware flashing is not implemented yet.
 - Wi-Fi OTA is only available when firmware implements an authenticated, encrypted update service.
 - iOS Safari does not support the Web Serial flashing workflow.
 - App installation requires a device-side app runtime, package format and installer. A catalog listing alone does not make an app executable.
