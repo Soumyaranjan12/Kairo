@@ -1,123 +1,79 @@
 <script lang="ts">
-  type DeviceLike = {
-    name?: string;
-    id: string;
-    gatt?: {
-      connected: boolean;
-      connect: () => Promise<{ disconnect: () => void }>;
-      disconnect: () => void;
-    };
-    addEventListener: (type: string, listener: () => void) => void;
-  };
-
-  type BluetoothLike = {
-    requestDevice: (options: { acceptAllDevices: boolean; optionalServices: string[] }) => Promise<DeviceLike>;
-  };
-
-  let device: DeviceLike | null = $state(null);
-  let connecting = $state(false);
-  let error = $state('');
-  let activeTab = $state('overview');
-  let serialSupported = $state('serial' in navigator);
-  let bluetoothSupported = $state('bluetooth' in navigator);
+  type Device = { id: string; name?: string; gatt?: { connect: () => Promise<unknown>; disconnect: () => void }; addEventListener: (type: string, fn: () => void) => void };
+  type Bluetooth = { requestDevice: (options: { acceptAllDevices: boolean }) => Promise<Device> };
+  type Page = 'overview' | 'apps' | 'firmware' | 'device';
+  let page = $state<Page>('overview');
+  let device = $state<Device | null>(null);
   let connected = $state(false);
-
-  const bluetooth = (navigator as Navigator & { bluetooth?: BluetoothLike }).bluetooth;
-
+  let connecting = $state(false);
+  let notice = $state('');
+  let error = $state(false);
+  let search = $state('');
+  let category = $state('All apps');
+  let settings = $state(false);
+  let compact = $state(false);
+  const bluetoothSupported = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+  const serialSupported = typeof navigator !== 'undefined' && 'serial' in navigator;
+  const titles: Record<Page,string> = { overview:'Overview', apps:'App store', firmware:'Firmware center', device:'My device' };
+  const nav: {id:Page;label:string;icon:string}[] = [{id:'overview',label:'Overview',icon:'⌂'},{id:'apps',label:'App store',icon:'▦'},{id:'firmware',label:'Firmware',icon:'↥'},{id:'device',label:'My device',icon:'◉'}];
+  function announce(value:string, isError=false) { notice=value; error=isError; }
+  function go(value:Page) { page=value; notice=''; }
   async function connectDevice() {
-    error = '';
-    if (!bluetooth) {
-      error = 'Web Bluetooth is not available in this browser. Use a supported desktop Chromium browser over HTTPS, or localhost.';
-      return;
-    }
-    connecting = true;
+    if (!bluetoothSupported) { announce('Web Bluetooth is unavailable. Use a supported Chromium browser over HTTPS or localhost.',true); return; }
+    connecting=true; notice='';
     try {
-      const selected = await bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: [],
-      });
-      if (!selected.gatt) throw new Error('The selected device does not expose GATT.');
+      const api=(navigator as Navigator & {bluetooth?:Bluetooth}).bluetooth;
+      if (!api) throw new Error('Bluetooth API unavailable.');
+      const selected=await api.requestDevice({acceptAllDevices:true});
+      if (!selected.gatt) throw new Error('The selected device does not expose Bluetooth GATT.');
       await selected.gatt.connect();
-      device = selected;
-      connected = true;
-      selected.addEventListener('gattserverdisconnected', () => {
-        connected = false;
-      });
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Could not connect to the device.';
-      if (!message.toLowerCase().includes('cancel')) error = message;
-    } finally {
-      connecting = false;
-    }
+      device=selected; connected=true;
+      selected.addEventListener('gattserverdisconnected',()=>{connected=false;announce('Device disconnected.');});
+      announce('Bluetooth link established. Kairo device-management services are not implemented yet.');
+    } catch (e) {
+      const reason=e instanceof Error?e.message:'Could not connect to the device.';
+      if (!reason.toLowerCase().includes('cancel')) announce(reason,true);
+    } finally { connecting=false; }
   }
-
-  function disconnectDevice() {
-    device?.gatt?.disconnect();
-    connected = false;
-    device = null;
-  }
-
-  function openFlasher() {
-    error = serialSupported
-      ? 'Desktop serial flashing is planned. The ESP32 target, bootloader flow and signed firmware package format must be wired before flashing is enabled.'
-      : 'Web Serial is not supported here. Use a compatible desktop Chromium browser over HTTPS for USB firmware flashing.';
-  }
+  function disconnectDevice() { device?.gatt?.disconnect(); device=null; connected=false; announce('Device disconnected.'); }
 </script>
-
-<svelte:head>
-  <title>Samochi Portal</title>
-</svelte:head>
-
-<div class="shell">
+<svelte:head><title>Kairo — Your companion, connected</title><meta name="description" content="The control center for your Kairo-powered Cheeko Gotchi." /></svelte:head>
+<div class="shell" class:compact>
   <aside class="sidebar">
-    <a class="brand" href="/" aria-label="Samochi home">
-      <span class="brand-mark">S</span>
-      <span><strong>samochi</strong><small>DEVICE PORTAL</small></span>
-    </a>
-    <div class="nav-label">WORKSPACE</div>
-    <button class:active={activeTab === 'overview'} onclick={() => activeTab = 'overview'}>◈ <span>Overview</span></button>
-    <button class:active={activeTab === 'apps'} onclick={() => activeTab = 'apps'}>▦ <span>App library</span><em>0</em></button>
-    <button class:active={activeTab === 'firmware'} onclick={() => activeTab = 'firmware'}>↥ <span>Firmware</span></button>
-    <div class="sidebar-bottom">
-      <div class="device-mini"><span class:online={connected} class="dot"></span><div><b>{connected ? (device?.name || 'Cgotchi') : 'No device connected'}</b><small>{connected ? 'BLE CONNECTED' : 'DEVICE OFFLINE'}</small></div></div>
-      <small class="version">PORTAL PREVIEW · 0.1.0</small>
-    </div>
+    <a class="brand" href="#overview" onclick={(e)=>{e.preventDefault();go('overview')}}><span class="mark"><i></i><i></i><i></i></span><span class="brand-name">kairo<small>COMPANION OS</small></span></a>
+    <div class="side-label">WORKSPACE</div>
+    <nav aria-label="Main navigation">{#each nav as item}<button class:active={page===item.id} class="nav-link" onclick={()=>go(item.id)}><span class="nav-icon">{item.icon}</span>{item.label}{#if item.id==='apps'}<small>0</small>{/if}</button>{/each}</nav>
+    <div class="spacer"></div>
+    <div class="device-mini"><span class="avatar">k</span><span class="device-name"><b>{connected?(device?.name||'Cgotchi'):'Cheeko Gotchi'}</b><small><i class:online={connected}></i>{connected?'CONNECTED':'NOT CONNECTED'}</small></span><button onclick={()=>go('device')} aria-label="Device details">···</button></div>
+    <button class="settings-link" onclick={()=>settings=true}>⚙　Settings</button><div class="side-foot">KAIRO PORTAL <span>0.2.0</span></div>
   </aside>
-
   <main>
-    <header>
-      <div><span class="eyebrow">DEVICE MANAGEMENT</span><h1>{activeTab === 'overview' ? 'Your workspace' : activeTab === 'apps' ? 'App library' : 'Firmware center'}</h1></div>
-      {#if connected}
-        <button class="connect connected" onclick={disconnectDevice}><span class="dot online"></span> {device?.name || 'Cgotchi'} · Disconnect</button>
-      {:else}
-        <button class="connect" disabled={connecting} onclick={connectDevice}>{connecting ? 'Connecting…' : '＋ Connect Cgotchi'}</button>
-      {/if}
-    </header>
-
-    {#if error}<div class="notice"><b>Heads up</b><span>{error}</span><button onclick={() => error = ''}>×</button></div>{/if}
-
-    {#if activeTab === 'overview'}
+    <header><div class="crumb">WORKSPACE <b>/</b> {titles[page]}</div><div class="top-actions"><span class="connection"><i class:online={connected}></i>{connected?'Device online':'No device connected'}</span>{#if connected}<button class="btn outline" onclick={disconnectDevice}>Disconnect</button>{:else}<button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'＋ Connect device'}</button>{/if}<button class="profile" onclick={()=>settings=true}>K</button></div></header>
+    {#if notice}<div class:bad={error} class="notice"><span>{error?'!':'i'}</span>{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
+    {#if page==='overview'}
+      <section class="welcome"><div><div class="eyebrow">YOUR PERSONAL DEVICE HUB</div><h1>Welcome to <em>Kairo.</em></h1><p>Everything your Cheeko Gotchi needs, in one place.</p></div><span class="date-chip">✳　YOUR COMPANION, AT A GLANCE</span></section>
       <section class="hero">
-        <div class="hero-copy"><span class="pill">CHEEKO GOTCHI ECOSYSTEM</span><h2>Your desk companion.<br /><span>One control center.</span></h2><p>Connect your Cgotchi to manage apps, inspect device status and keep firmware up to date.</p><button class="primary" onclick={connectDevice} disabled={connecting}>{connecting ? 'Waiting for device…' : connected ? 'Device connected' : 'Connect your Cgotchi'} <span>↗</span></button></div>
-        <div class="orb"><div class="orb-ring"></div><div class="orb-face"><span>◡</span><i>••</i></div><div class="orb-caption">CGOTCHI / 01</div></div>
+        <div class="hero-grid"></div><div class="hero-copy"><div class="hero-kicker">✳　MEET YOUR DESK COMPANION</div><h2>A little world<br/>of its <em>own.</em></h2><p>Connect your Cheeko Gotchi. Discover new experiences, keep it updated, and make it yours.</p><button class="btn light" onclick={()=>connected?go('device'):connectDevice()} disabled={connecting}>{connected?'View your device':connecting?'Waiting for device…':'Connect your Cgotchi'}　↗</button></div>
+        <div class="mascot-stage"><div class="orbit one"></div><div class="orbit two"></div><div class="mascot"><div class="ear left"></div><div class="ear right"></div><div class="face"><i></i><i></i><b></b></div><div class="body"></div></div><span class="float top">✦ KAIRO</span><span class="float bottom">● ALWAYS CURIOUS</span><span class="spark">✧</span></div><span class="hero-index">01 / COMPANION</span>
       </section>
-      <div class="section-head"><div><span class="eyebrow">AT A GLANCE</span><h2>Device overview</h2></div><span class="muted">Live connection status</span></div>
-      <div class="stats">
-        <article><span class="stat-icon">◉</span><small>DEVICE</small><strong>{connected ? (device?.name || 'Cgotchi') : 'Not connected'}</strong><span class="muted">{connected ? 'Bluetooth link active' : 'Connect to get started'}</span></article>
-        <article><span class="stat-icon">▦</span><small>INSTALLED APPS</small><strong>—</strong><span class="muted">Waiting for device protocol</span></article>
-        <article><span class="stat-icon">↥</span><small>FIRMWARE</small><strong>—</strong><span class="muted">Version unavailable</span></article>
-      </div>
-      <div class="section-head"><div><span class="eyebrow">GET STARTED</span><h2>Manage your companion</h2></div></div>
-      <div class="action-grid">
-        <button class="action-card" onclick={() => activeTab = 'apps'}><span>▦</span><b>Explore apps</b><small>Discover apps built for Cgotchi.</small><i>→</i></button>
-        <button class="action-card" onclick={() => activeTab = 'firmware'}><span>↥</span><b>Firmware updates</b><small>Review compatible firmware releases.</small><i>→</i></button>
-      </div>
-    {:else if activeTab === 'apps'}
-      <section class="empty-state"><div class="empty-icon">▦</div><span class="eyebrow">APP CATALOG</span><h2>Your next favorite app starts here.</h2><p>No apps have been published to this repository yet. App listings will appear here when manifests and signed packages are added to the catalog.</p><span class="muted">INSTALLATION WILL REQUIRE A COMPATIBLE CGOTCHI APP RUNTIME.</span></section>
+      <section class="section-head"><div><div class="eyebrow">AT A GLANCE</div><h2>Your device</h2></div><button class="link" onclick={()=>go('device')}>Device details →</button></section>
+      <section class="metrics"><article><div class="metric-top"><span class="metric-icon rose">◉</span><small>{connected?'ONLINE':'OFFLINE'}</small></div><label>CONNECTION</label><strong>{connected?'Connected':'Not connected'}</strong><p>{connected?(device?.name||'Bluetooth device'):'Connect your companion to begin'}</p></article><article><div class="metric-top"><span class="metric-icon violet">▦</span><small>CATALOG</small></div><label>INSTALLED APPS</label><strong>—</strong><p>Inventory appears when device protocol is ready</p></article><article><div class="metric-top"><span class="metric-icon amber">↥</span><small>SYSTEM</small></div><label>FIRMWARE VERSION</label><strong>—</strong><p>Connect a device to read its version</p></article></section>
+      <section class="section-head"><div><div class="eyebrow">MAKE IT YOURS</div><h2>Explore Kairo</h2></div></section>
+      <section class="features"><button onclick={()=>go('apps')}><span class="feature-icon rose">▦</span><b>Discover apps</b><small>Find new ways to play, learn and create.</small><i>↗</i></button><button onclick={()=>go('firmware')}><span class="feature-icon amber">↥</span><b>Firmware updates</b><small>Explore compatible system releases.</small><i>↗</i></button><button onclick={()=>go('device')}><span class="feature-icon violet">⌘</span><b>Device settings</b><small>Check connection and device capabilities.</small><i>↗</i></button></section>
+    {:else if page==='apps'}
+      <section class="page-intro"><div class="eyebrow">THE KAIRO COLLECTION</div><h1>Find your <em>next favorite.</em></h1><p>A growing collection of experiences made for your Cheeko Gotchi.</p></section>
+      <section class="toolbar"><div class="search"><span>⌕</span><input bind:value={search} placeholder="Search apps…" aria-label="Search apps"/></div><div class="filters">{#each ['All apps','Games','Productivity','Utilities'] as c}<button class:selected={category===c} onclick={()=>category=c}>{c}</button>{/each}</div></section>
+      <section class="empty"><div class="empty-icon">✳</div><div class="eyebrow">A FRESH START</div><h2>Good things are <em>loading.</em></h2><p>The Kairo app collection is being prepared. Published apps will appear here with screenshots, details and device compatibility.</p><div class="tags"><span>GAMES</span><span>TOOLS</span><span>PERSONALIZE</span></div></section>
+    {:else if page==='firmware'}
+      <section class="page-intro"><div class="eyebrow">SYSTEM & UPDATES</div><h1>Keep Kairo <em>in sync.</em></h1><p>Firmware releases, device compatibility and safe update tools.</p></section>
+      <section class="firmware"><div class="chip-art"><div>K<span>OS</span></div></div><div><div class="eyebrow">FIRMWARE CHANNEL</div><h2>Built to get <em>better.</em></h2><p>There are no public firmware releases yet. Once a compatible release is published, you will find version details, release notes and update options here.</p><small>●　RELEASE CHANNEL　<b>STABLE</b>　　SECURE UPDATES · PLANNED</small></div></section>
+      <section class="section-head"><div><div class="eyebrow">UPDATE READINESS</div><h2>Your update options</h2></div></section>
+      <section class="updates"><article><span>⌁</span><b>Bluetooth</b><p>Device discovery and management over BLE. Firmware must expose the Kairo management service.</p><small class:good={bluetoothSupported}>{bluetoothSupported?'BROWSER API AVAILABLE':'NOT SUPPORTED IN THIS BROWSER'}</small></article><article><span>⌗</span><b>USB connection</b><p>Desktop firmware flashing through a compatible serial bootloader and verified firmware image.</p><small class:good={serialSupported}>{serialSupported?'WEB SERIAL AVAILABLE':'WEB SERIAL UNAVAILABLE'}</small></article></section>
     {:else}
-      <section class="empty-state"><div class="empty-icon">↥</div><span class="eyebrow">FIRMWARE CHANNEL</span><h2>Firmware, handled safely.</h2><p>No firmware releases are published yet. The portal will list releases matched to your Cgotchi hardware revision and current firmware API level.</p><div class="capabilities"><span class:yes={serialSupported}>Web Serial {serialSupported ? 'available' : 'unavailable'}</span><span>Wi-Fi OTA · firmware support required</span></div><button class="secondary" onclick={openFlasher}>Check flashing support</button></section>
+      <section class="page-intro"><div class="eyebrow">YOUR COMPANION</div><h1>Meet your <em>device.</em></h1><p>Connection, identity and hardware information for your Cheeko Gotchi.</p></section>
+      <section class="device-layout"><article class="device-card"><div class="device-card-head"><span class="eyebrow">DEVICE PROFILE</span><small class:good={connected}>{connected?'● CONNECTED':'● NOT CONNECTED'}</small></div><div class="device-drawing"><div class="device-ring"></div><div class="device-screen"><b>••</b><i>⌣</i></div></div><h2>{connected?(device?.name||'Cgotchi'):'Cheeko Gotchi'}</h2><p>Your Kairo companion</p>{#if connected}<button class="btn outline full" onclick={disconnectDevice}>Disconnect device</button>{:else}<button class="btn primary full" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect device'}</button>{/if}</article><article class="details"><div class="eyebrow">DEVICE INFORMATION</div><div class="detail"><span>Device name</span><b>{device?.name||'Cheeko Gotchi'}</b></div><div class="detail"><span>Connection</span><b>{connected?'Bluetooth LE':'—'}</b></div><div class="detail"><span>Device identifier</span><b>{device?.id?device.id.slice(0,12)+'…':'—'}</b></div><div class="detail"><span>Firmware version</span><b>Not available</b></div><div class="detail"><span>Hardware revision</span><b>Not available</b></div><div class="protocol"><b>ⓘ</b><p>Bluetooth connection is currently a basic link check. Device identity, app inventory and firmware management need the Kairo GATT protocol in device firmware.</p></div></article></section>
     {/if}
-
-    <footer><span>© 2026 SAMOCHI</span><span>BUILT FOR YOUR CGOTCHI <b>●</b></span></footer>
+    <footer>© 2026 KAIRO · A SAMOCHI PROJECT <span>MADE FOR YOUR LITTLE WORLD　✳</span></footer>
   </main>
 </div>
+{#if settings}<div class="backdrop" role="presentation" onclick={(e)=>{if(e.target===e.currentTarget)settings=false}}><section class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"><button class="close" onclick={()=>settings=false}>×</button><div class="eyebrow">PREFERENCES</div><h2 id="settings-title">Portal settings</h2><p>Personalize your Kairo experience.</p><div class="setting"><span><b>Compact sidebar</b><small>Use a narrower navigation rail.</small></span><button class:enabled={compact} class="toggle" role="switch" aria-checked={compact} onclick={()=>compact=!compact}><i></i></button></div><div class="setting"><span><b>Portal version</b><small>Kairo Portal · Preview</small></span><small>0.2.0</small></div><div class="setting"><span><b>Device support</b><small>Web Bluetooth and Web Serial</small></span><small>Browser-based</small></div></section></div>{/if}
