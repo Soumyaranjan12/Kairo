@@ -38,7 +38,7 @@ export class KairoBleClient {
   private command!: Characteristic;
   private response!: Characteristic;
   private requestId = 0;
-  private pending = new Map<number, { resolve: (value: string) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private pending = new Map<number, { opcode: number; resolve: (value: string) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   private decoder = new TextDecoder();
 
   private constructor(device: KairoDevice, server: GattServer) {
@@ -122,7 +122,7 @@ export class KairoBleClient {
     frame[4] = payload.length & 0xff; frame[5] = payload.length >>> 8; frame.set(payload, 6);
     const result = new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('Device command timed out.')); }, 8000);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { opcode, resolve, reject, timer });
     });
     try {
       await this.command.writeValueWithResponse(frame);
@@ -136,12 +136,12 @@ export class KairoBleClient {
   private onResponse(value?: DataView): void {
     if (!value || value.byteLength < 6) return;
     const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-    if (bytes[0] !== 1) return;
+    if (bytes[0] !== 1 || (bytes[1] & 0x80) === 0) return;
     const id = bytes[2] | (bytes[3] << 8);
     const length = bytes[4] | (bytes[5] << 8);
     if (length !== bytes.length - 6) return;
     const entry = this.pending.get(id);
-    if (!entry) return;
+    if (!entry || bytes[1] !== (entry.opcode | 0x80)) return;
     clearTimeout(entry.timer); this.pending.delete(id);
     const payload = this.decoder.decode(bytes.slice(6));
     try {
