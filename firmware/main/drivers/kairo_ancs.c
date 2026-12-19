@@ -4,6 +4,7 @@
  */
 #include "kairo_ancs.h"
 #include <string.h>
+#include <inttypes.h>
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "host/ble_gatt.h"
@@ -27,6 +28,7 @@ static int subscribe_done(uint16_t conn,const struct ble_gatt_error *err,struct 
 static int descriptor_cb(uint16_t conn,const struct ble_gatt_error *err,uint16_t value_handle,const struct ble_gatt_dsc *dsc,void *arg){
  (void)value_handle;(void)arg;
  if(err->status!=0)return err->status;
+ if(!dsc)return 0;
  if(ble_uuid_cmp(&dsc->uuid.u,BLE_UUID16_DECLARE(BLE_GATT_DSC_CLT_CFG_UUID16))==0){
   const uint8_t enable[2]={1,0};
   int rc=ble_gattc_write_flat(conn,dsc->handle,enable,sizeof(enable),subscribe_done,NULL);
@@ -92,7 +94,7 @@ void kairo_ancs_start(uint16_t conn){
  if(rc)ESP_LOGW(TAG,"ANCS service discovery could not start rc=%d",rc);
  else ESP_LOGI(TAG,"Searching paired peer for ANCS");
 }
-void kairo_ancs_on_mtu(uint16_t mtu){if(mtu>=23)s_mtu=mtu;}
+void kairo_ancs_on_mtu(uint16_t mtu){if(mtu>=23){s_mtu=mtu;ESP_LOGI(TAG,"ANCS MTU=%u",s_mtu);}}
 void kairo_ancs_on_notify(struct ble_gap_event *ev){
  if(!ev||ev->type!=BLE_GAP_EVENT_NOTIFY_RX||!ev->notify_rx.om)return;
  const uint8_t *p=ev->notify_rx.om->om_data;size_t n=ev->notify_rx.om->om_len;
