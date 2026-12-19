@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_check.h"
 #include "kairo_display.h"
 #define CST810_ADDR 0x15
 #define SCREEN_W 240
@@ -36,7 +37,10 @@ bool kairo_touch_read(int *x,int *y) {
  int rx,ry;if(!raw_read(&rx,&ry))return false;
  if(s_calibrated){*x=(int)(s_cal[0]*rx+s_cal[1]*ry+s_cal[2]+0.5f);*y=(int)(s_cal[3]*rx+s_cal[4]*ry+s_cal[5]+0.5f);}
  else {*x=rx;*y=ry;}
- if(*x<0)*x=0;if(*x>=SCREEN_W)*x=SCREEN_W-1;if(*y<0)*y=0;if(*y>=SCREEN_H)*y=SCREEN_H-1;
+ if(*x<0) *x=0;
+ if(*x>=SCREEN_W) *x=SCREEN_W-1;
+ if(*y<0) *y=0;
+ if(*y>=SCREEN_H) *y=SCREEN_H-1;
  return true;
 }
 static bool solve_affine(const double rx[3],const double ry[3],const double s[3],double o[3]) {
