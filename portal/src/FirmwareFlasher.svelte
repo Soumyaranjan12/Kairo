@@ -2,7 +2,7 @@
   import { ESPLoader, Transport } from 'esptool-js';
 
   type FlashFile = { offset: number; file: File };
-  type SerialPortType = Parameters<typeof Transport>[0];
+  type SerialPortType = ConstructorParameters<typeof Transport>[0];
 
   let manifestFile: File | null = $state(null);
   let binaries: File[] = $state([]);
@@ -71,8 +71,8 @@
       await loader.writeFlash({
         fileArray: await Promise.all(files.map(async item => ({ data: await fileToBytes(item.file), address: item.offset }))),
         flashSize: 'detect',
-        flashMode: manifest.flash_settings?.flash_mode || 'dio',
-        flashFreq: manifest.flash_settings?.flash_freq || '40m',
+        flashMode: (manifest.flash_settings?.flash_mode || 'dio') as 'qio' | 'qout' | 'dio' | 'dout',
+        flashFreq: (manifest.flash_settings?.flash_freq || '40m') as '80m' | '40m' | '26m' | '20m',
         eraseAll: false,
         compress: true,
         reportProgress: (_fileIndex: number, written: number, totalBytes: number) => {
