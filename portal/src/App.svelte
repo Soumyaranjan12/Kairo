@@ -52,22 +52,9 @@
     catch(e){announce(e instanceof Error?e.message:'Could not launch app.',true);}
     finally{appBusy=false;}
   }
-  async function connectUsbDevice() {
-    if (!serialSupported) { announce('Web Serial is unavailable. Use Chrome or Edge on desktop over HTTPS or localhost.',true); return; }
-    connecting=true; notice='';
-    try {
-      const serial=(navigator as Navigator & {serial?:WebSerial}).serial;
-      if (!serial) throw new Error('Web Serial API is unavailable in this browser.');
-      const selected=await serial.requestPort();
-      await selected.open({baudRate:115200});
-      const info=selected.getInfo?.();
-      usbPort=selected; usbConnected=true;
-      usbPortInfo=info?.usbVendorId ? 'USB VID 0x'+info.usbVendorId.toString(16).padStart(4,'0').toUpperCase()+(info.usbProductId?' / PID 0x'+info.usbProductId.toString(16).padStart(4,'0').toUpperCase():'') : 'USB serial port';
-      announce('USB serial port opened at 115200 baud. This confirms a serial connection only; ESP32 identity and flashing are not implemented.');
-    } catch (e) {
-      const reason=e instanceof Error?e.message:'Could not open the USB serial port.';
-      if (!reason.toLowerCase().includes('cancel')) announce(reason+' Check that the cable supports data, the board is visible to the OS, and no other app is using the port.',true);
-    } finally { connecting=false; }
+  function connectUsbDevice() {
+    go('firmware');
+    announce('Firmware Center is where USB identification and flashing happen. Select the ESP32-S3 port, identify the ROM bootloader, then choose the Kairo firmware bundle.');
   }
   function disconnectUsbDevice() {
     const port=usbPort; usbPort=null; usbConnected=false; usbPortInfo='';
