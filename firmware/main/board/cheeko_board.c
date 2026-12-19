@@ -118,3 +118,5 @@ esp_err_t kairo_board_init(void)
     board_i2c_probe_known_devices();
     return ESP_OK;
 }
+
+i2c_master_bus_handle_t kairo_board_i2c_bus(void) { return s_i2c_bus; }

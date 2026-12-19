@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "board/cheeko_board.c"
-    INCLUDE_DIRS "." "board"
-    REQUIRES driver
+ SRCS "main.c" "board/cheeko_board.c" "drivers/kairo_display.c"
+ INCLUDE_DIRS "." "board" "drivers"
+ REQUIRES driver esp_lcd esp_lcd_jd9853
 )
