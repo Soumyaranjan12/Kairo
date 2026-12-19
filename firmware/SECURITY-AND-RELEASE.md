@@ -20,6 +20,12 @@ Secure Boot and flash-encryption provisioning burn eFuses and can permanently re
 
 The repository does not contain a signing key and the current development build does not enable Secure Boot. Therefore OTA is intentionally unavailable until that release ceremony is completed.
 
+## Current development-build security limitations
+
+- BLE uses LE Secure Connections for link encryption, but the current no-input/no-output pairing configuration sets `sm_mitm=0`; it does **not** provide man-in-the-middle (MITM) protection. Do not treat pairing as production authentication.
+- Wi-Fi credentials are stored in NVS without encrypted-NVS or flash-encryption protection in this development build.
+- Production pairing must use an authenticated user-verifiable mechanism appropriate to the hardware UX, and credentials must be protected by the finalized flash-encryption/encrypted-NVS provisioning design before release.
+
 ## Persistent data and recovery
 
 - Firmware boot never automatically erases the NVS partition. If NVS initialization reports no free pages or an incompatible version, startup stops and logs the failure rather than silently destroying saved Wi-Fi credentials or device state.
