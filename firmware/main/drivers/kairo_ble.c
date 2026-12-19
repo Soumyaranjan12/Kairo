@@ -1,4 +1,5 @@
 #include "kairo_ble.h"
+#include "kairo_ancs.h"
 #include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
@@ -83,7 +84,15 @@ static int gap_event(struct ble_gap_event *ev,void *arg) {
  case BLE_GAP_EVENT_SUBSCRIBE:
   if(ev->subscribe.attr_handle==s_response_handle){s_notify_enabled=ev->subscribe.cur_notify;ESP_LOGI(TAG,"BLE response notifications %s",s_notify_enabled?"enabled":"disabled");}break;
  case BLE_GAP_EVENT_ENC_CHANGE:
-  ESP_LOGI(TAG,"BLE encryption status=%d",ev->enc_change.status);break;
+  ESP_LOGI(TAG,"BLE encryption status=%d",ev->enc_change.status);
+  if(ev->enc_change.status==0)kairo_ancs_start(ev->enc_change.conn_handle);
+  break;
+ case BLE_GAP_EVENT_NOTIFY_RX:
+  kairo_ancs_on_notify(ev);
+  break;
+ case BLE_GAP_EVENT_MTU:
+  kairo_ancs_on_mtu(ev->mtu.value);
+  break;
  default:break;
  }
  return 0;
