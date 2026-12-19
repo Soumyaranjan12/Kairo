@@ -71,5 +71,6 @@ esp_err_t kairo_touch_calibrate(void) {
  nvs_handle_t h;ESP_RETURN_ON_ERROR(nvs_open("kairo",NVS_READWRITE,&h),TAG,"open NVS");
  esp_err_t e=nvs_set_blob(h,"touchcal",s_cal,sizeof(s_cal));if(e==ESP_OK)e=nvs_commit(h);nvs_close(h);
  if(e==ESP_OK){s_calibrated=true;ESP_LOGI(TAG,"Touch affine calibration saved to NVS");}
+ kairo_display_clear_touch_target();
  return e;
 }

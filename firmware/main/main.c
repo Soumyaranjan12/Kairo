@@ -25,6 +25,7 @@ void app_main(void) {
  esp_err_t e=kairo_display_init();if(e!=ESP_OK)ESP_LOGE(TAG,"Display: %s",esp_err_to_name(e));
  e=kairo_buttons_init();if(e!=ESP_OK)ESP_LOGW(TAG,"Buttons: %s",esp_err_to_name(e));
  e=kairo_touch_init();if(e!=ESP_OK)ESP_LOGW(TAG,"Touch: %s",esp_err_to_name(e));
+ e=kairo_display_attach_touch();if(e!=ESP_OK)ESP_LOGW(TAG,"Touch UI: %s",esp_err_to_name(e));
  kairo_buttons_state_t initial={0};kairo_buttons_read(&initial);
  if(initial.boot){e=kairo_touch_calibrate();if(e!=ESP_OK)ESP_LOGW(TAG,"Touch calibration: %s",esp_err_to_name(e));}
  e=kairo_accel_init();if(e!=ESP_OK)ESP_LOGW(TAG,"Accelerometer: %s",esp_err_to_name(e));
