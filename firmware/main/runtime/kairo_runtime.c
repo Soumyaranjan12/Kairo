@@ -45,7 +45,7 @@ esp_err_t kairo_runtime_run(const char *script,size_t length){
 esp_err_t kairo_runtime_run_app(const char *app_id){
  if(!app_id||!app_id[0]||strlen(app_id)>32)return ESP_ERR_INVALID_ARG;
  for(const char *p=app_id;*p;p++)if(!((*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||*p=='_'||*p=='-'))return ESP_ERR_INVALID_ARG;
- char path[64];snprintf(path,sizeof(path),"/apps/%s/main.lua",app_id);
+ char path[64];snprintf(path,sizeof(path),"/apps/%.32s/main.lua",app_id);
  FILE *f=fopen(path,"rb");if(!f)return ESP_ERR_NOT_FOUND;
  if(fseek(f,0,SEEK_END)!=0){fclose(f);return ESP_FAIL;}
  long size=ftell(f);if(size<=0||size>LUA_SCRIPT_LIMIT){fclose(f);return ESP_ERR_INVALID_SIZE;}
