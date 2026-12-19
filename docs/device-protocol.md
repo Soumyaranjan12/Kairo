@@ -1,33 +1,36 @@
 # Kairo device-management protocol
 
-Status: protocol v1 discovery profile implemented; control, app lifecycle and update operations remain reserved until their semantics and security checks are implemented.
+Status: protocol v1 discovery and safe diagnostic commands implemented. App lifecycle, privileged control and update operations remain reserved until their authorization and recovery behavior are implemented.
 
 ## BLE service — protocol v1
 
 - Primary service: `7d4a0001-8b2e-4a5d-9c61-6b2f4b3a0001`
-- Device information characteristic: `7d4a0002-8b2e-4a5d-9c61-6b2f4b3a0001` (read, encrypted link required)
-- Runtime status characteristic: `7d4a0003-8b2e-4a5d-9c61-6b2f4b3a0001` (read, encrypted link required)
+- Device information: `7d4a0002-8b2e-4a5d-9c61-6b2f4b3a0001` (encrypted read)
+- Runtime status: `7d4a0003-8b2e-4a5d-9c61-6b2f4b3a0001` (encrypted read)
+- Command: `7d4a0004-8b2e-4a5d-9c61-6b2f4b3a0001` (encrypted write)
+- Response: `7d4a0005-8b2e-4a5d-9c61-6b2f4b3a0001` (notification)
 
-The v1 discovery payloads are UTF-8 JSON. Device information includes protocol version, model, hardware revision and firmware version. Status reports firmware readiness. These values are informational; the portal must not infer that unimplemented capabilities are available.
+### Frame
+
+All command frames are little-endian and bounded:
+
+| Offset | Size | Field |
+|---:|---:|---|
+| 0 | 1 | Protocol version (1) |
+| 1 | 1 | Opcode |
+| 2 | 2 | Request ID |
+| 4 | 2 | Payload length |
+| 6 | N | Payload |
+
+Initial safe opcodes: `0x01 PING`, `0x02 GET_DEVICE_INFO`, `0x03 GET_STATUS`. These have no payload. Responses set the opcode high bit and carry UTF-8 JSON. Unknown opcodes and malformed frames are rejected. The response characteristic must be subscribed before sending commands.
 
 ## Security
 
-- NimBLE peripheral role is enabled.
-- Bonding and LE Secure Connections are enabled in firmware configuration.
-- Information/status reads require an encrypted connection.
-- This is not yet a complete authenticated management session. Production control characteristics must add explicit authorization, replay protection, request IDs, bounded payloads, and audited command handlers before write access is exposed.
+- NimBLE peripheral role, bonding and LE Secure Connections are enabled.
+- Information, status and command characteristics require an encrypted connection.
+- The current no-input/no-output pairing mode does not provide MITM protection. It is suitable only for bring-up; production pairing needs an authenticated out-of-band or user-confirmed method.
+- No destructive command, app installation or firmware update is exposed.
 
 ## Reserved capabilities
 
-The device-management service must eventually support:
-- Identity and capability discovery.
-- App inventory and lifecycle.
-- Firmware update state and health.
-- Structured diagnostics.
-- Transfer negotiation, chunk acknowledgement, resume, integrity verification and cancellation.
-
-Firmware update and app installation are separate privileged operations. Firmware activation must have health confirmation and rollback.
-
-## Not yet implemented
-
-No command/write characteristic, app package format, runtime ABI, ANCS client, OTA endpoint, release-signature scheme or flash partition map is exposed yet. Do not invent operations or report them as supported.
+App inventory/lifecycle, firmware update state, signed OTA, recovery, ANCS and diagnostics beyond the safe read-only profile require separate versioned operations, explicit authorization, replay protection, strict bounds and protocol conformance tests. Firmware update and app installation must remain separate privileged operations.

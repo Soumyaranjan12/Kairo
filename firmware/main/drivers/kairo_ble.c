@@ -1,4 +1,5 @@
 #include "kairo_ble.h"
+#include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
 #include "nimble/nimble_port.h"
@@ -8,50 +9,89 @@
 #include "host/ble_gatt.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
+#include "os/os_mbuf.h"
 static const char *TAG="kairo_ble";
 static uint8_t s_addr_type;
-static uint16_t s_info_handle,s_status_handle;
-static const char s_info[]="{\"protocol\":1,\"model\":\"Cheeko Gotchi\",\"hardware\":\"v1.2\",\"firmware\":\"0.3.0-dev\"}";
-static const char s_status[]="{\"state\":\"bringup\",\"display\":\"initialized-if-present\",\"management\":\"discovery-only\"}";
-static const ble_uuid128_t s_service_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x01,0x00,0x4a,0x7d);
-static const ble_uuid128_t s_info_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x02,0x00,0x4a,0x7d);
-static const ble_uuid128_t s_status_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x03,0x00,0x4a,0x7d);
-static int access_cb(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg) {
- (void)attr;
- const char *value=(const char *)arg;
- struct ble_gap_conn_desc desc;
- if(ble_gap_conn_find(conn,&desc)!=0 || !desc.sec_state.encrypted)return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+static uint16_t s_info_handle,s_status_handle,s_response_handle;
+static uint16_t s_conn=BLE_HS_CONN_HANDLE_NONE;
+static bool s_notify_enabled;
+static const char s_info[]="{\"protocol\":1,\"model\":\"Cheeko Gotchi\",\"hardware\":\"v1.2\",\"firmware\":\"0.4.0-dev\"}";
+static const char s_status[]="{\"state\":\"bringup\",\"display\":\"JD9853-driver\",\"touch\":\"CST810-driver\",\"motion\":\"LIS2DH12-driver\",\"audio\":\"ES8311+ES7210-driver\"}";
+static const ble_uuid128_t svc_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x01,0x00,0x4a,0x7d);
+static const ble_uuid128_t info_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x02,0x00,0x4a,0x7d);
+static const ble_uuid128_t status_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x03,0x00,0x4a,0x7d);
+static const ble_uuid128_t command_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x04,0x00,0x4a,0x7d);
+static const ble_uuid128_t response_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x05,0x00,0x4a,0x7d);
+static int notify_response(uint16_t conn,uint8_t opcode,uint16_t req,const char *payload) {
+ if(!s_notify_enabled||conn==BLE_HS_CONN_HANDLE_NONE)return BLE_HS_ENOTCONN;
+ uint8_t frame[220];size_t n=strlen(payload);if(n>210)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+ frame[0]=1;frame[1]=(uint8_t)(opcode|0x80);frame[2]=req&0xff;frame[3]=req>>8;frame[4]=n&0xff;frame[5]=n>>8;memcpy(&frame[6],payload,n);
+ struct os_mbuf *om=ble_hs_mbuf_from_flat(frame,n+6);if(!om)return BLE_ATT_ERR_INSUFFICIENT_RES;
+ return ble_gatts_notify_custom(conn,s_response_handle,om);
+}
+static int access_info(uint16_t conn,struct ble_gatt_access_ctxt *ctxt,const char *value) {
+ struct ble_gap_conn_desc d;if(ble_gap_conn_find(conn,&d)!=0||!d.sec_state.encrypted)return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
  if(ctxt->op!=BLE_GATT_ACCESS_OP_READ_CHR)return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
  return os_mbuf_append(ctxt->om,value,strlen(value))==0?0:BLE_ATT_ERR_INSUFFICIENT_RES;
 }
-static const struct ble_gatt_svc_def s_svcs[]={
- {.type=BLE_GATT_SVC_TYPE_PRIMARY,.uuid=&s_service_uuid.u,.characteristics=(struct ble_gatt_chr_def[]){
-  {.uuid=&s_info_uuid.u,.access_cb=access_cb,.arg=(void *)s_info,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_info_handle},
-  {.uuid=&s_status_uuid.u,.access_cb=access_cb,.arg=(void *)s_status,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_status_handle},
+static int access_cb(uint16_t conn,uint16_t attr,struct ble_gatt_access_ctxt *ctxt,void *arg) {
+ (void)attr;
+ if(arg==(void *)1)return access_info(conn,ctxt,s_info);
+ if(arg==(void *)2)return access_info(conn,ctxt,s_status);
+ struct ble_gap_conn_desc d;if(ble_gap_conn_find(conn,&d)!=0||!d.sec_state.encrypted)return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+ if(ctxt->op!=BLE_GATT_ACCESS_OP_WRITE_CHR)return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+ uint8_t frame[80];uint16_t len=0;
+ if(OS_MBUF_PKTLEN(ctxt->om)<6||ble_hs_mbuf_to_flat(ctxt->om,frame,sizeof(frame),&len)!=0||len<6)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+ uint16_t payload=(uint16_t)frame[4]|((uint16_t)frame[5]<<8);
+ if(frame[0]!=1||payload!=len-6||payload!=0)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+ uint16_t req=(uint16_t)frame[2]|((uint16_t)frame[3]<<8);
+ const char *out=NULL;
+ switch(frame[1]){case 1:out="{\"ok\":true,\"op\":\"ping\"}";break;case 2:out=s_info;break;case 3:out=s_status;break;default:return BLE_ATT_ERR_UNLIKELY;}
+ int rc=notify_response(conn,frame[1],req,out);
+ ESP_LOGI(TAG,"Protocol request opcode=%u request=%u notify_rc=%d",frame[1],req,rc);
+ return 0;
+}
+static const struct ble_gatt_svc_def svcs[]={
+ {.type=BLE_GATT_SVC_TYPE_PRIMARY,.uuid=&svc_uuid.u,.characteristics=(struct ble_gatt_chr_def[]){
+  {.uuid=&info_uuid.u,.access_cb=access_cb,.arg=(void *)1,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_info_handle},
+  {.uuid=&status_uuid.u,.access_cb=access_cb,.arg=(void *)2,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_status_handle},
+  {.uuid=&command_uuid.u,.access_cb=access_cb,.flags=BLE_GATT_CHR_F_WRITE_ENC},
+  {.uuid=&response_uuid.u,.flags=BLE_GATT_CHR_F_NOTIFY,.val_handle=&s_response_handle},
   {0}}},
  {0}
 };
 static void advertise(void) {
- struct ble_hs_adv_fields f={0}; const char *name="Kairo-Cheeko";
- f.flags=BLE_HS_ADV_F_DISC_GEN|BLE_HS_ADV_F_BREDR_UNSUP;
- f.name=(const uint8_t *)name;f.name_len=strlen(name);f.name_is_complete=1;
- f.uuids128=(ble_uuid128_t *)&s_service_uuid;f.num_uuids128=1;f.uuids128_is_complete=1;
+ struct ble_hs_adv_fields f={0};const char *name="Kairo-Cheeko";
+ f.flags=BLE_HS_ADV_F_DISC_GEN|BLE_HS_ADV_F_BREDR_UNSUP;f.name=(const uint8_t *)name;f.name_len=strlen(name);f.name_is_complete=1;
+ f.uuids128=(ble_uuid128_t *)&svc_uuid;f.num_uuids128=1;f.uuids128_is_complete=1;
  int rc=ble_gap_adv_set_fields(&f);if(rc){ESP_LOGE(TAG,"adv fields: %d",rc);return;}
  struct ble_gap_adv_params p={.conn_mode=BLE_GAP_CONN_MODE_UND,.disc_mode=BLE_GAP_DISC_MODE_GEN};
- rc=ble_gap_adv_start(s_addr_type,NULL,BLE_HS_FOREVER,&p,NULL,NULL);
- if(rc)ESP_LOGE(TAG,"adv start: %d",rc);else ESP_LOGI(TAG,"Advertising Kairo discovery service");
+ rc=ble_gap_adv_start(s_addr_type,NULL,BLE_HS_FOREVER,&p,gap_event,NULL);
+ if(rc)ESP_LOGE(TAG,"adv start: %d",rc);else ESP_LOGI(TAG,"Advertising Kairo BLE v1 discovery");
+}
+static int gap_event(struct ble_gap_event *ev,void *arg) {
+ (void)arg;
+ switch(ev->type){
+ case BLE_GAP_EVENT_CONNECT:
+  if(ev->connect.status==0){s_conn=ev->connect.conn_handle;ESP_LOGI(TAG,"BLE connected; initiating encrypted pairing");ble_gap_security_initiate(s_conn);}
+  else advertise();break;
+ case BLE_GAP_EVENT_DISCONNECT:
+  ESP_LOGI(TAG,"BLE disconnected reason=%d",ev->disconnect.reason);s_conn=BLE_HS_CONN_HANDLE_NONE;s_notify_enabled=false;advertise();break;
+ case BLE_GAP_EVENT_SUBSCRIBE:
+  if(ev->subscribe.attr_handle==s_response_handle){s_notify_enabled=ev->subscribe.cur_notify;ESP_LOGI(TAG,"BLE response notifications %s",s_notify_enabled?"enabled":"disabled");}break;
+ case BLE_GAP_EVENT_ENC_CHANGE:
+  ESP_LOGI(TAG,"BLE encryption status=%d",ev->enc_change.status);break;
+ default:break;
+ }
+ return 0;
 }
 static void on_sync(void){int rc=ble_hs_id_infer_auto(0,&s_addr_type);if(rc==0)advertise();else ESP_LOGE(TAG,"identity: %d",rc);}
 static void host_task(void *arg){(void)arg;nimble_port_run();nimble_port_freertos_deinit();}
 esp_err_t kairo_ble_init(void) {
- esp_err_t e=nimble_port_init();if(e!=ESP_OK)return e;
- ble_svc_gap_init();ble_svc_gatt_init();
- ble_svc_gap_device_name_set("Kairo-Cheeko");
+ ESP_RETURN_ON_ERROR(nimble_port_init(),TAG,"NimBLE init");
+ ble_svc_gap_init();ble_svc_gatt_init();ble_svc_gap_device_name_set("Kairo-Cheeko");
  ble_hs_cfg.sm_bonding=1;ble_hs_cfg.sm_sc=1;ble_hs_cfg.sm_mitm=0;ble_hs_cfg.sm_io_cap=BLE_SM_IO_CAP_NO_IO;
  ble_hs_cfg.sync_cb=on_sync;
- int rc=ble_gatts_count_cfg(s_svcs);if(rc)return ESP_FAIL;
- rc=ble_gatts_add_svcs(s_svcs);if(rc)return ESP_FAIL;
- nimble_port_freertos_init(host_task);
- ESP_LOGI(TAG,"BLE discovery service initialized; encrypted reads only");
- return ESP_OK;
+ int rc=ble_gatts_count_cfg(svcs);if(rc)return ESP_FAIL;rc=ble_gatts_add_svcs(svcs);if(rc)return ESP_FAIL;
+ nimble_port_freertos_init(host_task);ESP_LOGI(TAG,"BLE discovery + encrypted ping/info/status protocol initialized");return ESP_OK;
 }
