@@ -25,7 +25,7 @@ checks = {
         r"^CONFIG_SECURE_FLASH_ENC_ENABLED=y$", CONFIG, re.MULTILINE
     ),
     "OTA must remain unavailable in non-secure builds": "ESP_ERR_NOT_SUPPORTED" in OTA,
-    "release documentation must disclose missing MITM protection": "MITM protection" in SECURITY,
+    "release documentation must disclose missing MITM protection": "man-in-the-middle (MITM) protection" in SECURITY,
     "BLE pairing must not claim MITM in this no-I/O configuration": "sm_mitm=0" in BLE,
 }
 
