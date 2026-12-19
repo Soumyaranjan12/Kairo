@@ -9,7 +9,9 @@ Kairo is maintained independently in this repository. The company-owned `ALTIO-A
 - ESP-IDF **v5.5.2**
 - Target: **ESP32-S3**
 - Build system: ESP-IDF CMake / `idf.py`
-- Development flash map: conservative first **8 MiB**; physical flash ID must be verified.
+- Verified physical flash: **16 MiB SPI flash** (manufacturer ID 0x68, device ID 0x4018)
+- Verified embedded PSRAM: **8 MiB octal PSRAM**
+- Development partition map: conservative first **8 MiB**; remaining flash is intentionally unpartitioned.
 
 ## Current firmware capabilities
 
@@ -24,7 +26,7 @@ Kairo is maintained independently in this repository. The company-owned `ALTIO-A
 - HTTPS OTA entry point deliberately disabled until Secure Boot V2 is provisioned and verified.
 - Browser portal for BLE management and Web Serial flashing.
 
-The firmware build is a **development bring-up image**, not a production-secured release. Driver register sequences, display orientation/color order, touch transform, codec behavior, power sequencing, BLE interoperability and flash capacity still require physical board validation. ANCS is experimental and not yet verified end-to-end with iOS.
+The firmware build is a **development bring-up image**, not a production-secured release. Driver register sequences, display orientation/color order, touch transform, codec behavior, power sequencing and BLE interoperability still require physical board validation. ANCS is experimental and not yet verified end-to-end with iOS.
 
 ## Build locally
 
@@ -35,7 +37,9 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
-The GitHub Actions workflow runs the partition-map validator, builds the firmware and creates the SPIFFS app image. It publishes a `kairo-esp32s3-firmware` artifact containing the binaries and ESP-IDF `flasher_args.json` manifest.
+The GitHub Actions workflow runs the partition-map validator, builds firmware and creates the SPIFFS app image. `firmware/tools/create_portal_bundle.py` flattens the ESP-IDF flash manifest and images into a browser-hostable bundle, creates SHA-256 checksums and packages a ZIP. The portal deployment publishes these assets with the site, so the browser can fetch the latest firmware without requiring GitHub authentication.
+
+The build declares 16 MiB SPI flash to match the measured board. The partition table remains limited to the known-good first 8 MiB; do not expand partition offsets until the resulting firmware has passed board-level validation.
 
 ## Hardware reference
 
@@ -43,12 +47,11 @@ See [Cheeko Gotchi v1.2 board reference](BOARD-CHEEKO-GOTCHI-V1.2.md) for GPIO a
 
 ## Before production
 
-1. Verify exact flash manufacturer/ID and PSRAM mode on the physical board.
-2. Run the complete hardware acceptance checklist and record measured results.
-3. Validate display, touch, audio, microphone, accelerometer, power and USB flashing.
-4. Complete BLE pairing/security review and test portal compatibility on supported browsers.
-5. Generate and protect release signing keys offline; implement and test Secure Boot V2, flash encryption, encrypted NVS and signed OTA/recovery.
-6. Complete iOS ANCS interoperability and app package signing/update design.
-7. Only after a tested recovery plan exists, provision irreversible eFuses on production hardware.
+1. Run the complete hardware acceptance checklist and record measured results.
+2. Validate display, touch, audio, microphone, accelerometer, power and USB flashing.
+3. Complete BLE pairing/security review and test portal compatibility on supported browsers.
+4. Generate and protect release signing keys offline; implement and test Secure Boot V2, flash encryption, encrypted NVS and signed OTA/recovery.
+5. Complete iOS ANCS interoperability and app package signing/update design.
+6. Only after a tested recovery plan exists, provision irreversible eFuses on production hardware.
 
 See [Security and release](SECURITY-AND-RELEASE.md). Never treat a successful CI build as proof of hardware correctness or production security.

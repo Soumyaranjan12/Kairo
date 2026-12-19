@@ -10,8 +10,8 @@
 #include "esp_check.h"
 #include "kairo_display.h"
 #define CST810_ADDR 0x15
-#define SCREEN_W 240
-#define SCREEN_H 296
+#define SCREEN_W 296
+#define SCREEN_H 240
 static const char *TAG="kairo_touch";
 static i2c_master_dev_handle_t s_dev;
 static float s_cal[6]={1,0,0,0,1,0};
@@ -52,7 +52,7 @@ static bool solve_affine(const double rx[3],const double ry[3],const double s[3]
  return true;
 }
 esp_err_t kairo_touch_calibrate(void) {
- const int target[3][2]={{30,40},{210,40},{120,256}};
+ const int target[3][2]={{36,32},{260,32},{148,208}};
  double rx[3],ry[3],sx[3],sy[3];
  ESP_LOGW(TAG,"Touch calibration started. Tap each red/yellow target; each point times out after 30 seconds.");
  for(int p=0;p<3;p++){

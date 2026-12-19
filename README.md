@@ -8,7 +8,7 @@
 - `firmware/` — ESP-IDF 5.5.2 ESP32-S3 firmware, drivers, Lua runtime and bundled apps.
 - `apps/` — sample Kairo apps.
 - `catalog/` — portal catalog metadata.
-- `docs/` — hardware reference, device protocol, security notes and acceptance criteria.
+- `docs/` — architecture, device protocol, security notes and acceptance criteria.
 
 ## Live portal
 
@@ -18,15 +18,17 @@ Use desktop Chrome or Edge over HTTPS for Web Serial flashing. Web Bluetooth als
 
 ## USB firmware flashing
 
-The portal uses Web Serial and `esptool-js` to communicate with the ESP32-S3 ROM bootloader. It validates the target chip and flash information, then flashes the ESP-IDF `flasher_args.json` bundle and verifies the written images. A browser showing “serial port opened” proves only that the browser opened a port; it does not prove a successful ESP32 ROM handshake or a completed flash.
+The portal downloads the latest firmware bundle from its own GitHub Pages deployment. It fetches the ESP-IDF `flasher_args.json` manifest and every referenced image automatically; no GitHub Actions login, manual ZIP extraction or ESP-IDF installation is required. A direct ZIP download and manual bundle override are also provided.
 
-If automatic firmware retrieval is unavailable, download the firmware bundle from the successful GitHub Actions firmware build and select its `flasher_args.json` manifest in the portal. Do not mix binaries from different builds.
+The portal verifies the ESP32-S3 ROM bootloader identity and reads SPI flash capacity before writing. The current physical Cheeko Gotchi v1.2 board was identified as ESP32-S3 revision v0.2 with 8 MiB embedded PSRAM and 16 MiB SPI flash. The firmware is configured for 16 MiB flash while retaining the proven conservative 8 MiB partition map; the remaining flash is intentionally unpartitioned. The portal blocks a bundle whose declared flash requirement exceeds the detected capacity.
+
+A browser showing “serial port opened” proves only that the browser opened a port; it does not prove a successful ESP32 ROM handshake or a completed flash.
 
 ## Firmware status and safety
 
-The firmware builds in CI and includes device discovery, display/touch/motion/audio bring-up paths, BLE management, a bounded Lua runtime and a conservative 8 MiB partition map. The actual board must be validated before treating any peripheral as working.
+The firmware build includes device bring-up paths for display, touch, motion, audio, BLE management, a bounded Lua runtime and a bundled app filesystem. CI validates the partition map and development safety invariants. Physical peripheral acceptance remains pending.
 
-**This is not yet a production-certified firmware release.** Physical board acceptance is pending, including the ROM bootloader handshake, actual flash JEDEC capacity, display orientation/colors, touch calibration, audio, buttons, power, Wi-Fi and BLE interoperability. Board references disagree on flash capacity; do not change partition offsets until the physical chip is identified.
+**This is not yet a production-certified firmware release.** Display orientation/colors, touch calibration, audio, buttons, power, Wi-Fi, BLE interoperability and normal boot after flashing still require physical acceptance testing.
 
 Secure Boot V2, flash encryption, encrypted NVS, authenticated BLE pairing/MITM, production OTA signing and irreversible eFuse provisioning are deliberately not enabled. ANCS and dynamic signed app installation are not end-to-end implemented. See [firmware/SECURITY.md](firmware/SECURITY.md) and [firmware/HARDWARE-ACCEPTANCE.md](firmware/HARDWARE-ACCEPTANCE.md).
 
@@ -34,7 +36,8 @@ Secure Boot V2, flash encryption, encrypted NVS, authenticated BLE pairing/MITM,
 
 - Portal: `cd portal && npm install && npm run build`
 - Firmware: ESP-IDF 5.5.2 container build is defined in GitHub Actions.
-- CI validates the partition map and development safety invariants before building the firmware.
+- The Pages deployment builds firmware, generates a flat browser bundle and publishes it under `/Kairo/firmware/`.
+- The standalone firmware workflow also publishes a 30-day `kairo-esp32s3-firmware` Actions artifact.
 
 See [docs/architecture.md](docs/architecture.md) and [docs/device-protocol.md](docs/device-protocol.md).
 

@@ -1,6 +1,11 @@
 name: Build Kairo firmware
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "firmware/**"
+      - ".github/workflows/build-firmware.yml"
   pull_request:
     paths:
       - "firmware/**"
@@ -25,7 +30,7 @@ jobs:
         run: python firmware/tools/validate_partition_map.py
       - name: Validate development safety invariants
         run: python firmware/tools/validate_dev_safety.py
-      - name: Build ESP32-S3 firmware
+      - name: Build ESP32-S3 firmware and app filesystem
         shell: bash
         run: |
           . "$IDF_PATH/export.sh"
@@ -41,13 +46,11 @@ jobs:
           data.setdefault("flash_files", {})["0x620000"] = "apps.spiffs.bin"
           manifest.write_text(json.dumps(data, indent=2) + "\n")
           PY
-
-      - name: Upload firmware images
+          python tools/create_portal_bundle.py
+      - name: Upload firmware bundle
         uses: actions/upload-artifact@v4
         with:
           name: kairo-esp32s3-firmware
           if-no-files-found: error
-          retention-days: 14
-          path: |
-            firmware/build/**/*.bin
-            firmware/build/flasher_args.json
+          retention-days: 30
+          path: firmware/build/portal-bundle/

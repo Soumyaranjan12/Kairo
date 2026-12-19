@@ -14,6 +14,8 @@
 #include "kairo_touch.h"
 #define LCD_W 240
 #define LCD_H 296
+#define UI_W 296
+#define UI_H 240
 #define PIN_LCD_DC 8
 #define PIN_LCD_SCLK 9
 #define PIN_LCD_MOSI 10
@@ -46,13 +48,13 @@ static void create_home(void){
  lv_obj_set_style_bg_color(scr,lv_color_hex(0x09090D),0);
  lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
  lv_obj_t *accent=lv_obj_create(scr);lv_obj_remove_style_all(accent);
- lv_obj_set_size(accent,LCD_W,5);lv_obj_set_pos(accent,0,0);
+ lv_obj_set_size(accent,UI_W,5);lv_obj_set_pos(accent,0,0);
  lv_obj_set_style_bg_color(accent,lv_color_hex(0xE11D48),0);lv_obj_set_style_bg_opa(accent,LV_OPA_COVER,0);
  lv_obj_t *title=lv_label_create(scr);lv_label_set_text(title,"KAIRO");
- lv_obj_set_pos(title,18,28);lv_obj_set_style_text_color(title,lv_color_hex(0xFFFFFF),0);
+ lv_obj_set_pos(title,20,22);lv_obj_set_style_text_color(title,lv_color_hex(0xFFFFFF),0);
  lv_obj_t *subtitle=lv_label_create(scr);lv_label_set_text(subtitle,"CHEEKO GOTCHI  /  V1.2");
- lv_obj_set_pos(subtitle,20,66);lv_obj_set_style_text_color(subtitle,lv_color_hex(0xA1A1AA),0);
- lv_obj_t *card=lv_obj_create(scr);lv_obj_set_size(card,204,92);lv_obj_set_pos(card,18,108);
+ lv_obj_set_pos(subtitle,22,58);lv_obj_set_style_text_color(subtitle,lv_color_hex(0xA1A1AA),0);
+ lv_obj_t *card=lv_obj_create(scr);lv_obj_set_size(card,250,96);lv_obj_set_pos(card,23,88);
  lv_obj_set_style_bg_color(card,lv_color_hex(0x17171F),0);lv_obj_set_style_bg_opa(card,LV_OPA_COVER,0);
  lv_obj_set_style_border_color(card,lv_color_hex(0x30303B),0);lv_obj_set_style_radius(card,12,0);
  lv_obj_t *cap=lv_label_create(card);lv_label_set_text(cap,"SYSTEM STATUS");lv_obj_set_pos(cap,12,10);
@@ -60,7 +62,7 @@ static void create_home(void){
  s_status_label=lv_label_create(card);lv_label_set_text(s_status_label,"STARTING FIRMWARE");
  lv_obj_set_pos(s_status_label,12,40);lv_obj_set_style_text_color(s_status_label,lv_color_hex(0xF4F4F5),0);
  lv_obj_t *foot=lv_label_create(scr);lv_label_set_text(foot,"HOLD BOOT AT STARTUP  /  TOUCH CALIBRATION");
- lv_obj_set_pos(foot,12,260);lv_obj_set_style_text_color(foot,lv_color_hex(0x71717A),0);
+ lv_obj_set_pos(foot,12,UI_H-28);lv_obj_set_style_text_color(foot,lv_color_hex(0x71717A),0);
 }
 static void touch_read_cb(lv_indev_t *indev,lv_indev_data_t *data){
  (void)indev;int x=0,y=0;
@@ -85,7 +87,7 @@ esp_err_t kairo_display_init(void){
  ESP_RETURN_ON_ERROR(lvgl_port_init(&port),TAG,"LVGL port init");
  lvgl_port_display_cfg_t disp={.io_handle=s_io,.panel_handle=s_panel,.buffer_size=LCD_W*20,
   .double_buffer=false,.hres=LCD_W,.vres=LCD_H,.monochrome=false,
-  .rotation={.swap_xy=false,.mirror_x=false,.mirror_y=false},
+  .rotation={.swap_xy=true,.mirror_x=false,.mirror_y=false},
   .color_format=LV_COLOR_FORMAT_RGB565,.flags={.buff_dma=1,.swap_bytes=1}};
  s_disp=lvgl_port_add_disp(&disp);if(!s_disp)return ESP_FAIL;
  if(lvgl_port_lock(0)){create_home();lvgl_port_unlock();}
@@ -118,7 +120,7 @@ esp_err_t kairo_display_show_touch_target(int x,int y,int step){
   s_cal_label=lv_label_create(lv_screen_active());lv_obj_set_style_text_color(s_cal_label,lv_color_hex(0xFFFFFF),0);
  }
  lv_obj_set_pos(s_cal_dot,x-11,y-11);lv_label_set_text_fmt(s_cal_label,"TOUCH TARGET  %d / 3",step);
- lv_obj_set_pos(s_cal_label,42,220);lvgl_port_unlock();return ESP_OK;
+ lv_obj_set_pos(s_cal_label,42,UI_H-28);lvgl_port_unlock();return ESP_OK;
 }
 esp_err_t kairo_display_clear_touch_target(void){
  if(!s_disp||!lvgl_port_lock(0))return ESP_ERR_TIMEOUT;
@@ -131,12 +133,12 @@ esp_err_t kairo_display_show_notification(const char *app,const char *title,cons
  if(!s_disp)return ESP_ERR_INVALID_STATE;
  if(!lvgl_port_lock(0))return ESP_ERR_TIMEOUT;
  if(!s_notification_card){
-  s_notification_card=lv_obj_create(lv_screen_active());lv_obj_set_size(s_notification_card,208,92);lv_obj_set_pos(s_notification_card,16,176);
+  s_notification_card=lv_obj_create(lv_screen_active());lv_obj_set_size(s_notification_card,260,92);lv_obj_set_pos(s_notification_card,18,132);
   lv_obj_set_style_bg_color(s_notification_card,lv_color_hex(0x241018),0);lv_obj_set_style_bg_opa(s_notification_card,LV_OPA_COVER,0);
   lv_obj_set_style_border_color(s_notification_card,lv_color_hex(0xE11D48),0);lv_obj_set_style_radius(s_notification_card,10,0);
   s_notification_title=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_title,8,8);
   s_notification_body=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_body,8,34);
-  lv_obj_set_width(s_notification_body,184);
+  lv_obj_set_width(s_notification_body,236);
  }
  char heading[96];snprintf(heading,sizeof(heading),"%s  •  %s",app&&app[0]?app:"NOTIFICATION",title&&title[0]?title:"New alert");
  lv_label_set_text(s_notification_title,heading);
