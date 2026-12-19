@@ -17,6 +17,7 @@
   let error = $state('');
   let activeTransport: Transport | null = null;
   let activeLoader: ESPLoader | null = null;
+  let detectedFlashBytes = 0;
 
   function log(message: string) { logs = [...logs.slice(-99), message]; }
   function fail(message: string) { error = message; status = 'Action required'; log('ERROR: ' + message); }
@@ -30,6 +31,7 @@
       connected = false;
       chip = 'Not identified';
       flashSize = 'Not read yet';
+      detectedFlashBytes = 0;
       status = 'USB port selected. Next, identify the ESP32-S3 bootloader.';
       log('USB port selected. No chip identity has been assumed.');
     } catch (e) {
@@ -56,16 +58,26 @@
       if (!/ESP32-S3/i.test(chip)) {
         throw new Error('Wrong target. Kairo firmware requires ESP32-S3; detected: ' + chip);
       }
+      status = 'Reading SPI flash JEDEC ID and capacity…';
+      await activeLoader.flashId();
+      const detectedSize = await activeLoader.detectFlashSize();
+      if (!detectedSize) throw new Error('Could not identify SPI flash capacity from its JEDEC ID. Flashing is blocked.');
+      const sizeMatch = /^(\\d+)\\s*MB$/i.exec(detectedSize);
+      if (!sizeMatch) throw new Error('Unrecognized detected flash capacity: ' + detectedSize + '. Flashing is blocked.');
+      const sizeMiB = Number(sizeMatch[1]);
+      detectedFlashBytes = sizeMiB * 1024 * 1024;
+      if (detectedFlashBytes < 8 * 1024 * 1024) throw new Error('Detected flash is only ' + detectedSize + '; Kairo requires at least 8 MiB for its current partition map.');
       connected = true;
-      flashSize = 'Will be detected by esptool-js during write';
-      status = 'ESP32-S3 identified. Select the matching firmware bundle to continue.';
-      log('ESP32-S3 identity confirmed. No flash contents have been changed.');
+      flashSize = detectedSize;
+      status = 'ESP32-S3 and SPI flash identified. Flash capacity verified before any write.';
+      log('ESP32-S3 identity confirmed. SPI flash capacity: ' + detectedSize + '. No flash contents have been changed.');
     } catch (e) {
       connected = false;
       const message = e instanceof Error ? e.message : 'Could not identify the ESP32-S3.';
       if (activeTransport) { try { await activeTransport.disconnect(); } catch { /* ignore */ } }
       activeTransport = null;
       activeLoader = null;
+      detectedFlashBytes = 0;
       fail(message);
     } finally {
       busy = false;
@@ -76,6 +88,7 @@
     if (activeTransport) { try { await activeTransport.disconnect(); } catch { /* already closed */ } }
     activeTransport = null;
     activeLoader = null;
+    detectedFlashBytes = 0;
     selectedPort = null;
     connected = false;
     status = 'USB port released.';
@@ -108,6 +121,10 @@
       }
       if (!activeLoader || !activeTransport || !connected) throw new Error('ESP32-S3 bootloader identification did not complete.');
       const loader = activeLoader;
+      for (const item of files) {
+        const end = item.offset + item.file.size;
+        if (end > detectedFlashBytes) throw new Error(item.file.name + ' exceeds detected flash capacity (' + flashSize + '). No firmware was written.');
+      }
       status = 'Writing firmware images…';
       await loader.writeFlash({
         fileArray: await Promise.all(files.map(async item => ({ data: await fileToBytes(item.file), address: item.offset }))),
@@ -125,7 +142,6 @@
       if (activeTransport) { try { await activeTransport.disconnect(); } catch { /* reset may close it */ } }
       activeTransport = null; activeLoader = null; selectedPort = null; connected = false;
       progress = 100;
-      flashSize = 'Detected; image bounds checked';
       status = 'Flash operation completed and board reset. Confirm normal boot on the device.';
       log('Flash operation completed. Physical boot validation is still required.');
     } catch (e) {
@@ -151,7 +167,7 @@
   <article class="flasher-panel status-panel">
     <div class="eyebrow">FLASH SESSION</div><div class="status-title">{busy ? 'Writing firmware' : progress === 100 ? 'Flash completed' : 'Ready when you are'}</div>
     <div class="progress-track"><div style={'width:'+progress+'%'}></div></div><div class="progress-meta"><b>{progress}%</b><span>{status}</span></div>
-    <div class="device-fact"><span>Detected chip</span><b>{chip}</b></div><div class="device-fact"><span>Flash capacity</span><b>{flashSize}</b></div>
+    <div class="device-fact"><span>Detected chip</span><b>{chip}</b></div><div class="device-fact"><span>SPI flash capacity</span><b>{flashSize}</b></div>
     <div class="log-head">SERIAL / FLASH LOG <span>{logs.length} entries</span></div><pre>{logs.length ? logs.join('\n') : 'Waiting for a flash session…'}</pre>
     {#if error}<div class="flash-error">{error}</div>{/if}
   </article>
