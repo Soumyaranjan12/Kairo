@@ -76,7 +76,7 @@ esp_err_t kairo_runtime_list_apps(char *out,size_t capacity){
  size_t used=(size_t)snprintf(out,capacity,"{\"apps\":[");bool first=true;struct dirent *entry;
  while((entry=readdir(dir))!=NULL){
   if(!valid_app_id(entry->d_name))continue;
-  char path[64];snprintf(path,sizeof(path),"/apps/%s",entry->d_name);
+  char path[64];snprintf(path,sizeof(path),"/apps/%.32s",entry->d_name);
   struct stat st;if(stat(path,&st)!=0||!S_ISDIR(st.st_mode))continue;
   int n=snprintf(out+used,capacity-used,"%s\"%s\"",first?"":",",entry->d_name);
   if(n<0||(size_t)n>=capacity-used){closedir(dir);return ESP_ERR_INVALID_SIZE;}
