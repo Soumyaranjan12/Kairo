@@ -6,6 +6,7 @@
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/FreeRTOS.h"
 #include "cheeko_board.h"
 #include "drivers/kairo_display.h"
 #include "drivers/kairo_touch.h"
@@ -32,10 +33,13 @@ void app_main(void) {
  e=kairo_audio_init();if(e==ESP_OK){ESP_LOGI(TAG,"Audio ready");kairo_audio_play_tone(880,70);}else ESP_LOGW(TAG,"Audio: %s",esp_err_to_name(e));
  e=kairo_ble_init();if(e!=ESP_OK)ESP_LOGW(TAG,"BLE: %s",esp_err_to_name(e));
  TickType_t last=xTaskGetTickCount();
+ unsigned power_hold_ticks=0;
  for(;;){
   int x,y;if(kairo_touch_read(&x,&y))ESP_LOGI(TAG,"Touch screen=%d,%d",x,y);
   int16_t ax=0,ay=0,az=0;if(kairo_accel_read(&ax,&ay,&az)==ESP_OK)ESP_LOGD(TAG,"Accel=%d,%d,%d",ax,ay,az);
   kairo_buttons_state_t b={0};kairo_buttons_read(&b);
+ if(b.power){if(power_hold_ticks<60)power_hold_ticks++;}else power_hold_ticks=0;
+ if(power_hold_ticks>=60)kairo_buttons_power_off();
   if(b.boot||b.power||b.volume_down||b.volume_up)ESP_LOGI(TAG,"Buttons boot=%d power=%d vol-=%d vol+=%d",b.boot,b.power,b.volume_down,b.volume_up);
   int peak=0;if(kairo_audio_read_mic_peak(&peak)==ESP_OK)ESP_LOGD(TAG,"Mic peak=%d",peak);
   vTaskDelayUntil(&last,pdMS_TO_TICKS(50));

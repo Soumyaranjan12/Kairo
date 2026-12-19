@@ -12,3 +12,12 @@ void kairo_buttons_read(kairo_buttons_state_t *s) {
  s->volume_down=gpio_get_level(39)==0; s->volume_up=gpio_get_level(40)==0;
  s->charging=gpio_get_level(37)!=0;
 }
+
+void kairo_buttons_power_off(void) {
+ ESP_LOGW("kairo_power","Power-off requested; muting amplifier and blanking display");
+ gpio_set_level(4,0);
+ gpio_set_level(13,0);
+ vTaskDelay(pdMS_TO_TICKS(150));
+ // GPIO2 high is the board's power-off latch signal. Keep low during normal operation.
+ gpio_set_level(2,1);
+}
