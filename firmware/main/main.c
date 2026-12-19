@@ -15,6 +15,7 @@
 #include "drivers/kairo_audio.h"
 #include "drivers/kairo_ble.h"
 #include "runtime/kairo_runtime.h"
+#include "network/kairo_network.h"
 #define KAIRO_VERSION "0.4.0-dev"
 static const char *TAG="kairo";
 void app_main(void) {
@@ -23,6 +24,7 @@ void app_main(void) {
  ESP_LOGI(TAG,"ESP32-S3 cores=%d rev=%d free_heap=%" PRIu32,chip.cores,chip.revision,esp_get_free_heap_size());
  esp_err_t n=nvs_flash_init();if(n==ESP_ERR_NVS_NO_FREE_PAGES||n==ESP_ERR_NVS_NEW_VERSION_FOUND){ESP_ERROR_CHECK(nvs_flash_erase());n=nvs_flash_init();}ESP_ERROR_CHECK(n);
  ESP_ERROR_CHECK(kairo_board_init());
+ e=kairo_network_init();if(e!=ESP_OK)ESP_LOGW(TAG,"Network: %s",esp_err_to_name(e));
  esp_err_t e=kairo_display_init();if(e!=ESP_OK)ESP_LOGE(TAG,"Display: %s",esp_err_to_name(e));
  e=kairo_buttons_init();if(e!=ESP_OK)ESP_LOGW(TAG,"Buttons: %s",esp_err_to_name(e));
  e=kairo_touch_init();if(e!=ESP_OK)ESP_LOGW(TAG,"Touch: %s",esp_err_to_name(e));
