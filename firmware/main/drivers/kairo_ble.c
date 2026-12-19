@@ -1,6 +1,10 @@
 #include "kairo_ble.h"
 #include "kairo_ancs.h"
 #include <stdio.h>
+#include <stdlib.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "runtime/kairo_runtime.h"
 #include <string.h>
 #include "esp_log.h"
 #include "esp_check.h"
@@ -17,6 +21,7 @@ static uint8_t s_addr_type;
 static uint16_t s_info_handle,s_status_handle,s_response_handle;
 static uint16_t s_conn=BLE_HS_CONN_HANDLE_NONE;
 static bool s_notify_enabled;
+static volatile bool s_app_busy;
 static const char s_info[]="{\"protocol\":1,\"model\":\"Cheeko Gotchi\",\"hardware\":\"v1.2\",\"firmware\":\"0.4.0-dev\"}";
 static const char s_status[]="{\"state\":\"bringup\",\"display\":\"JD9853-driver\",\"touch\":\"CST810-driver\",\"motion\":\"LIS2DH12-driver\",\"audio\":\"ES8311+ES7210-driver\"}";
 static const ble_uuid128_t svc_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x01,0x00,0x4a,0x7d);
@@ -24,6 +29,15 @@ static const ble_uuid128_t info_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0
 static const ble_uuid128_t status_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x03,0x00,0x4a,0x7d);
 static const ble_uuid128_t command_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x04,0x00,0x4a,0x7d);
 static const ble_uuid128_t response_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x05,0x00,0x4a,0x7d);
+static void app_task(void *arg){
+ char *app_id=(char *)arg;esp_err_t e=kairo_runtime_run_app(app_id);
+ ESP_LOGI(TAG,"App %s finished: %s",app_id,esp_err_to_name(e));free(app_id);s_app_busy=false;vTaskDelete(NULL);
+}
+static bool valid_app_id(const char *id,size_t n){
+ if(n==0||n>32)return false;
+ for(size_t i=0;i<n;i++){char c=id[i];if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'))return false;}
+ return true;
+}
 static int notify_response(uint16_t conn,uint8_t opcode,uint16_t req,const char *payload) {
  if(!s_notify_enabled||conn==BLE_HS_CONN_HANDLE_NONE)return BLE_HS_ENOTCONN;
  uint8_t frame[220];size_t n=strlen(payload);if(n>210)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
@@ -46,10 +60,27 @@ static int access_cb(uint16_t conn,uint16_t attr,struct ble_gatt_access_ctxt *ct
  uint8_t frame[80];uint16_t len=0;
  if(OS_MBUF_PKTLEN(ctxt->om)<6||ble_hs_mbuf_to_flat(ctxt->om,frame,sizeof(frame),&len)!=0||len<6)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
  uint16_t payload=(uint16_t)frame[4]|((uint16_t)frame[5]<<8);
- if(frame[0]!=1||payload!=len-6||payload!=0)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+ if(frame[0]!=1||payload!=len-6||payload>32)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
  uint16_t req=(uint16_t)frame[2]|((uint16_t)frame[3]<<8);
- const char *out=NULL;
- switch(frame[1]){case 1:out="{\"ok\":true,\"op\":\"ping\"}";break;case 2:out=s_info;break;case 3:out=s_status;break;default:return BLE_ATT_ERR_UNLIKELY;}
+ const char *out=NULL;char response[210];
+ switch(frame[1]){
+  case 1: if(payload)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;out="{\"ok\":true,\"op\":\"ping\"}";break;
+  case 2: if(payload)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;out=s_info;break;
+  case 3: if(payload)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;out=s_status;break;
+  case 4:
+   if(payload)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+   if(kairo_runtime_list_apps(response,sizeof(response))!=ESP_OK)strlcpy(response,"{\"apps\":[]}",sizeof(response));
+   out=response;break;
+  case 5:{
+   if(!valid_app_id((const char *)&frame[6],payload))return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+   if(s_app_busy){out="{\"accepted\":false,\"reason\":\"busy\"}";break;}
+   char *id=malloc(payload+1);if(!id)return BLE_ATT_ERR_INSUFFICIENT_RES;
+   memcpy(id,&frame[6],payload);id[payload]='\\0';s_app_busy=true;
+   if(xTaskCreate(app_task,"kairo_app",8192,id,5,NULL)!=pdPASS){s_app_busy=false;free(id);return BLE_ATT_ERR_INSUFFICIENT_RES;}
+   out="{\"accepted\":true}";break;
+  }
+  default:return BLE_ATT_ERR_UNLIKELY;
+ }
  int rc=notify_response(conn,frame[1],req,out);
  ESP_LOGI(TAG,"Protocol request opcode=%u request=%u notify_rc=%d",frame[1],req,rc);
  return 0;
