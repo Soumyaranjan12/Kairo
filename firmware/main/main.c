@@ -30,12 +30,14 @@ void app_main(void)
     ESP_LOGI(TAG, "ESP32-S3 cores=%d rev=%d free_heap=%" PRIu32,
              chip.cores, chip.revision, esp_get_free_heap_size());
 
+    // Never erase NVS automatically: it may contain provisioned Wi-Fi credentials
+    // or device state. Recovery must be an explicit, documented service operation.
     esp_err_t err = nvs_flash_init();
-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "NVS initialization failed (%s); refusing automatic erase",
+                 esp_err_to_name(err));
+        return;
     }
-    ESP_ERROR_CHECK(err);
 
     ESP_ERROR_CHECK(kairo_board_init());
 
