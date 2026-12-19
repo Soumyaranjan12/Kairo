@@ -63,3 +63,17 @@ esp_err_t kairo_display_init(void) {
  ESP_LOGI(TAG,"JD9853 240x296 initialized; RGB565 color bars sent");
  return ESP_OK;
 }
+
+esp_err_t kairo_display_show_touch_target(int x,int y,int step) {
+ uint16_t pix[24*24];
+ for(int py=0;py<24;py++)for(int px=0;px<24;px++){
+  int dx=px-12,dy=py-12;
+  pix[py*24+px]=(dx*dx+dy*dy<=100)?0xFFE0:0x0000;
+  if((dx==0||dy==0)&&dx*dx+dy*dy<140)pix[py*24+px]=0xF800;
+ }
+ int left=x-12,top=y-12;if(left<0)left=0;if(top<0)top=0;
+ if(left>LCD_W-24)left=LCD_W-24;if(top>LCD_H-24)top=LCD_H-24;
+ ESP_LOGI(TAG,"Touch calibration target %d/3 at %d,%d",step,x,y);
+ for(int row=0;row<24;row++)ESP_RETURN_ON_ERROR(esp_lcd_panel_draw_bitmap(s_panel,left,top+row,left+24,top+row+1,&pix[row*24]),TAG,"calibration target");
+ return ESP_OK;
+}
