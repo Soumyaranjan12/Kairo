@@ -69,15 +69,39 @@ export class KairoBleClient {
   get name(): string { return this.device.name || 'Kairo-Cheeko'; }
   get id(): string { return this.device.id; }
   onDisconnect(listener: () => void): void { this.device.addEventListener('gattserverdisconnected', listener); }
-  disconnect(): void { this.server.disconnect(); }
+  disconnect(): void {
+    for (const [id, entry] of this.pending) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error('Bluetooth connection closed.'));
+      this.pending.delete(id);
+    }
+    this.server.disconnect();
+  }
+
+  private async readEncrypted(uuid: string): Promise<DataView> {
+    const service = await this.server.getPrimaryService(KAIRO_SERVICE);
+    const characteristic = await service.getCharacteristic(uuid);
+    let lastError: unknown;
+    // NimBLE may still be completing LE Secure Connections immediately after connect.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        return await characteristic.readValue();
+      } catch (error) {
+        lastError = error;
+        if (attempt === 5) break;
+        await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+      }
+    }
+    throw new Error(lastError instanceof Error
+      ? `Encrypted device read failed after pairing retries: ${lastError.message}`
+      : 'Encrypted device read failed. Confirm Bluetooth pairing and retry.');
+  }
 
   async readInfo(): Promise<KairoInfo> {
-    const service = await this.server.getPrimaryService(KAIRO_SERVICE);
-    return JSON.parse(this.decoder.decode(await (await service.getCharacteristic(INFO_UUID)).readValue())) as KairoInfo;
+    return JSON.parse(this.decoder.decode(await this.readEncrypted(INFO_UUID))) as KairoInfo;
   }
   async readStatus(): Promise<KairoStatus> {
-    const service = await this.server.getPrimaryService(KAIRO_SERVICE);
-    return JSON.parse(this.decoder.decode(await (await service.getCharacteristic(STATUS_UUID)).readValue())) as KairoStatus;
+    return JSON.parse(this.decoder.decode(await this.readEncrypted(STATUS_UUID))) as KairoStatus;
   }
   async listApps(): Promise<KairoAppList> {
     return JSON.parse(await this.request(4, new Uint8Array())) as KairoAppList;
