@@ -2,6 +2,7 @@
 #include "esp_chip_info.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_ota_ops.h"
 #include "esp_idf_version.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
