@@ -24,7 +24,7 @@ static const char *TAG="kairo_display";
 static esp_lcd_panel_io_handle_t s_io;
 static esp_lcd_panel_handle_t s_panel;
 static lv_display_t *s_disp;
-static lv_obj_t *s_status_label,*s_cal_dot,*s_cal_label;
+static lv_obj_t *s_status_label,*s_cal_dot,*s_cal_label,*s_notification_card,*s_notification_title,*s_notification_body;
 static lv_indev_t *s_touch_indev;
 static const jd9853_lcd_init_cmd_t s_init[] = {
  {0xDF,(uint8_t[]){0x98,0x53},2,0},{0xDE,(uint8_t[]){0x00},1,0},{0xB2,(uint8_t[]){0x25},1,0},
@@ -123,5 +123,22 @@ esp_err_t kairo_display_clear_touch_target(void){
  if(!s_disp||!lvgl_port_lock(0))return ESP_ERR_TIMEOUT;
  if(s_cal_dot){lv_obj_delete(s_cal_dot);s_cal_dot=NULL;}
  if(s_cal_label){lv_obj_delete(s_cal_label);s_cal_label=NULL;}
+ lvgl_port_unlock();return ESP_OK;
+}
+
+esp_err_t kairo_display_show_notification(const char *app,const char *title,const char *message){
+ if(!s_disp)return ESP_ERR_INVALID_STATE;
+ if(!lvgl_port_lock(0))return ESP_ERR_TIMEOUT;
+ if(!s_notification_card){
+  s_notification_card=lv_obj_create(lv_screen_active());lv_obj_set_size(s_notification_card,208,92);lv_obj_set_pos(s_notification_card,16,176);
+  lv_obj_set_style_bg_color(s_notification_card,lv_color_hex(0x241018),0);lv_obj_set_style_bg_opa(s_notification_card,LV_OPA_COVER,0);
+  lv_obj_set_style_border_color(s_notification_card,lv_color_hex(0xE11D48),0);lv_obj_set_style_radius(s_notification_card,10,0);
+  s_notification_title=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_title,8,8);
+  s_notification_body=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_body,8,34);
+  lv_obj_set_width(s_notification_body,184);lv_label_set_long_mode(s_notification_body,LV_LABEL_LONG_MODE_DOT);
+ }
+ char heading[96];snprintf(heading,sizeof(heading),"%s  •  %s",app&&app[0]?app:"NOTIFICATION",title&&title[0]?title:"New alert");
+ lv_label_set_text(s_notification_title,heading);
+ lv_label_set_text(s_notification_body,message&&message[0]?message:"");
  lvgl_port_unlock();return ESP_OK;
 }

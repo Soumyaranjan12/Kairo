@@ -6,6 +6,7 @@
 #include <string.h>
 #include <inttypes.h>
 #include "esp_log.h"
+#include "kairo_display.h"
 #include "esp_timer.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
@@ -53,18 +54,27 @@ static void flush_data(void *arg){
  (void)arg;
  if(s_data_len<5){s_data_len=0;return;}
  if(s_data[0]!=0){ESP_LOGI(TAG,"ANCS data source command=%u",s_data[0]);s_data_len=0;return;}
+ char app[64]={0},title[96]={0},subtitle[64]={0},message[160]={0};
  size_t p=5;
  while(p+3<=s_data_len){
   uint8_t id=s_data[p];uint16_t n=(uint16_t)s_data[p+1]|((uint16_t)s_data[p+2]<<8);p+=3;
   if(n>s_data_len-p){ESP_LOGW(TAG,"ANCS attribute truncated");break;}
-  if(id==1)ESP_LOGI(TAG,"Notification title: %.*s",(int)n,(char *)&s_data[p]);
-  else if(id==2)ESP_LOGI(TAG,"Notification subtitle: %.*s",(int)n,(char *)&s_data[p]);
-  else if(id==3)ESP_LOGI(TAG,"Notification message: %.*s",(int)n,(char *)&s_data[p]);
-  else if(id==0)ESP_LOGI(TAG,"Notification app: %.*s",(int)n,(char *)&s_data[p]);
+  char *dst=NULL;size_t cap=0;
+  if(id==0){dst=app;cap=sizeof(app);}
+  else if(id==1){dst=title;cap=sizeof(title);}
+  else if(id==2){dst=subtitle;cap=sizeof(subtitle);}
+  else if(id==3){dst=message;cap=sizeof(message);}
+  if(dst&&cap){size_t take=n<cap-1?n:cap-1;memcpy(dst,&s_data[p],take);dst[take]='\\0';}
   p+=n;
  }
+ if(subtitle[0]&&message[0]){
+  size_t used=strlen(message);if(used<sizeof(message)-3){message[used]=' ';message[used+1]='-';message[used+2]=' ';message[used+3]='\\0';}
+ }
+ ESP_LOGI(TAG,"Notification app=%s title=%s",app,title);
+ kairo_display_show_notification(app,title,message[0]?message:subtitle);
  s_data_len=0;
 }
+
 static int chr_cb(uint16_t conn,const struct ble_gatt_error *err,const struct ble_gatt_chr *chr,void *arg){
  (void)arg;if(err->status!=0)return err->status;if(!chr)return 0;
  if((chr->properties&BLE_GATT_CHR_PROP_NOTIFY)&&ble_uuid_cmp(&chr->uuid.u,&s_notification.u)==0){
