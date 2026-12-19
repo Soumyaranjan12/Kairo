@@ -34,10 +34,11 @@ static int access_info(uint16_t conn,struct ble_gatt_access_ctxt *ctxt,const cha
  if(ctxt->op!=BLE_GATT_ACCESS_OP_READ_CHR)return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
  return os_mbuf_append(ctxt->om,value,strlen(value))==0?0:BLE_ATT_ERR_INSUFFICIENT_RES;
 }
+static int gap_event(struct ble_gap_event *ev,void *arg);
 static int access_cb(uint16_t conn,uint16_t attr,struct ble_gatt_access_ctxt *ctxt,void *arg) {
  (void)attr;
- if(arg==(void *)1)return access_info(conn,ctxt,s_info);
- if(arg==(void *)2)return access_info(conn,ctxt,s_status);
+ if(arg==(void *)s_info)return access_info(conn,ctxt,s_info);
+ if(arg==(void *)s_status)return access_info(conn,ctxt,s_status);
  struct ble_gap_conn_desc d;if(ble_gap_conn_find(conn,&d)!=0||!d.sec_state.encrypted)return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
  if(ctxt->op!=BLE_GATT_ACCESS_OP_WRITE_CHR)return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
  uint8_t frame[80];uint16_t len=0;
@@ -53,8 +54,8 @@ static int access_cb(uint16_t conn,uint16_t attr,struct ble_gatt_access_ctxt *ct
 }
 static const struct ble_gatt_svc_def svcs[]={
  {.type=BLE_GATT_SVC_TYPE_PRIMARY,.uuid=&svc_uuid.u,.characteristics=(struct ble_gatt_chr_def[]){
-  {.uuid=&info_uuid.u,.access_cb=access_cb,.arg=(void *)1,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_info_handle},
-  {.uuid=&status_uuid.u,.access_cb=access_cb,.arg=(void *)2,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_status_handle},
+  {.uuid=&info_uuid.u,.access_cb=access_cb,.arg=(void *)s_info,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_info_handle},
+  {.uuid=&status_uuid.u,.access_cb=access_cb,.arg=(void *)s_status,.flags=BLE_GATT_CHR_F_READ_ENC,.val_handle=&s_status_handle},
   {.uuid=&command_uuid.u,.access_cb=access_cb,.flags=BLE_GATT_CHR_F_WRITE_ENC},
   {.uuid=&response_uuid.u,.flags=BLE_GATT_CHR_F_NOTIFY,.val_handle=&s_response_handle},
   {0}}},
