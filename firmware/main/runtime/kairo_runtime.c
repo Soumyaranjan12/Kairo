@@ -33,7 +33,7 @@ static void open_sandbox(lua_State *L){
 }
 esp_err_t kairo_runtime_run(const char *script,size_t length){
  if(!script||!length||length>LUA_SCRIPT_LIMIT)return ESP_ERR_INVALID_SIZE;
- s_memory_used=0;lua_State *L=lua_newstate(limited_alloc,&s_memory_used);if(!L)return ESP_ERR_NO_MEM;
+ s_memory_used=0;lua_State *L=lua_newstate(limited_alloc,&s_memory_used,0x4B414952U);if(!L)return ESP_ERR_NO_MEM;
  open_sandbox(L);s_budget=LUA_INSTRUCTION_BUDGET;lua_sethook(L,budget_hook,LUA_MASKCOUNT,1000);
  int rc=luaL_loadbufferx(L,script,length,"kairo-app","t");if(rc==LUA_OK)rc=lua_pcall(L,0,0,0);
  if(rc!=LUA_OK){const char *err=lua_tostring(L,-1);ESP_LOGE(TAG,"script failed: %s",err?err:"unknown Lua error");}
