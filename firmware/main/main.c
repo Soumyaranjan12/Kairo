@@ -11,6 +11,7 @@
 #include "drivers/kairo_accel.h"
 #include "drivers/kairo_buttons.h"
 #include "drivers/kairo_audio.h"
+#include "drivers/kairo_ble.h"
 #define KAIRO_VERSION "0.3.0-dev"
 static const char *TAG="kairo";
 void app_main(void) {
@@ -23,6 +24,7 @@ void app_main(void) {
  e=kairo_accel_init(); if(e!=ESP_OK)ESP_LOGW(TAG,"Accelerometer: %s",esp_err_to_name(e));
  e=kairo_buttons_init(); if(e!=ESP_OK)ESP_LOGW(TAG,"Buttons: %s",esp_err_to_name(e));
  e=kairo_audio_init(); if(e==ESP_OK){ESP_LOGI(TAG,"Audio codecs and I2S ready");kairo_audio_play_tone(880,70);} else ESP_LOGW(TAG,"Audio: %s",esp_err_to_name(e));
+ e=kairo_ble_init(); if(e!=ESP_OK)ESP_LOGW(TAG,"BLE: %s",esp_err_to_name(e));
  TickType_t last=xTaskGetTickCount();
  for(;;) {
   int x,y; if(kairo_touch_read(&x,&y))ESP_LOGI(TAG,"Touch raw=%d,%d",x,y);

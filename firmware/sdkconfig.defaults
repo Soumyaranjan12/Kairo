@@ -13,3 +13,11 @@ CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 # Flash capacity is intentionally not forced here: source references disagree
 # between 8 MB observed on some units and 16 MB nominal. Verify with esptool
 # before defining a production partition table.
+
+# NimBLE peripheral for encrypted Kairo device discovery.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=2
+CONFIG_BT_NIMBLE_SM_BONDING=y
+CONFIG_BT_NIMBLE_SM_SC=y
