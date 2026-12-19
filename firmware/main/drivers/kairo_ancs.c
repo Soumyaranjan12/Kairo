@@ -64,11 +64,11 @@ static void flush_data(void *arg){
   else if(id==1){dst=title;cap=sizeof(title);}
   else if(id==2){dst=subtitle;cap=sizeof(subtitle);}
   else if(id==3){dst=message;cap=sizeof(message);}
-  if(dst&&cap){size_t take=n<cap-1?n:cap-1;memcpy(dst,&s_data[p],take);dst[take]='\\0';}
+  if(dst&&cap){size_t take=n<cap-1?n:cap-1;memcpy(dst,&s_data[p],take);dst[take]='\0';}
   p+=n;
  }
  if(subtitle[0]&&message[0]){
-  size_t used=strlen(message);if(used<sizeof(message)-3){message[used]=' ';message[used+1]='-';message[used+2]=' ';message[used+3]='\\0';}
+  size_t used=strlen(message);if(used<sizeof(message)-3){message[used]=' ';message[used+1]='-';message[used+2]=' ';message[used+3]='\0';}
  }
  ESP_LOGI(TAG,"Notification app=%s title=%s",app,title);
  kairo_display_show_notification(app,title,message[0]?message:subtitle);

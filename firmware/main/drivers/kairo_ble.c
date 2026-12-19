@@ -85,7 +85,7 @@ static int access_cb(uint16_t conn,uint16_t attr,struct ble_gatt_access_ctxt *ct
    if(payload>32||!valid_app_id((const char *)&frame[6],payload))return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
    if(s_app_busy){out="{\"accepted\":false,\"reason\":\"busy\"}";break;}
    char *id=malloc(payload+1);if(!id)return BLE_ATT_ERR_INSUFFICIENT_RES;
-   memcpy(id,&frame[6],payload);id[payload]='\\0';s_app_busy=true;
+   memcpy(id,&frame[6],payload);id[payload]='\0';s_app_busy=true;
    if(xTaskCreate(app_task,"kairo_app",8192,id,5,NULL)!=pdPASS){s_app_busy=false;free(id);return BLE_ATT_ERR_INSUFFICIENT_RES;}
    out="{\"accepted\":true}";break;
   }
