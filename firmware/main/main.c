@@ -13,6 +13,7 @@
 #include "drivers/kairo_buttons.h"
 #include "drivers/kairo_audio.h"
 #include "drivers/kairo_ble.h"
+#include "runtime/kairo_runtime.h"
 #define KAIRO_VERSION "0.4.0-dev"
 static const char *TAG="kairo";
 void app_main(void) {
