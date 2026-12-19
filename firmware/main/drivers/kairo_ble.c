@@ -69,7 +69,7 @@ static int access_cb(uint16_t conn,uint16_t attr,struct ble_gatt_access_ctxt *ct
   case 3: if(payload)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;out=s_status;break;
   case 4:
    if(payload)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-   if(kairo_runtime_list_apps(response,sizeof(response))!=ESP_OK)strlcpy(response,"{\"apps\":[]}",sizeof(response));
+   if(kairo_runtime_list_apps(response,sizeof(response))!=ESP_OK)snprintf(response,sizeof(response),"{\"apps\":[]}");
    out=response;break;
   case 5:{
    if(!valid_app_id((const char *)&frame[6],payload))return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
