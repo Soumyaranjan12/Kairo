@@ -1,9 +1,14 @@
 <script lang="ts">
   type Device = { id: string; name?: string; gatt?: { connect: () => Promise<unknown>; disconnect: () => void }; addEventListener: (type: string, fn: () => void) => void };
   type Bluetooth = { requestDevice: (options: { acceptAllDevices: boolean }) => Promise<Device> };
+  type SerialPortLike = { open: (options: { baudRate: number }) => Promise<void>; close: () => Promise<void>; getInfo?: () => { usbVendorId?: number; usbProductId?: number } };
+  type WebSerial = { requestPort: () => Promise<SerialPortLike> };
   type Page = 'overview' | 'apps' | 'firmware' | 'device';
   let page = $state<Page>('overview');
   let device = $state<Device | null>(null);
+  let usbPort = $state<SerialPortLike | null>(null);
+  let usbConnected = $state(false);
+  let usbPortInfo = $state('');
   let connected = $state(false);
   let connecting = $state(false);
   let notice = $state('');
@@ -35,7 +40,29 @@
       if (!reason.toLowerCase().includes('cancel')) announce(reason,true);
     } finally { connecting=false; }
   }
-  function disconnectDevice() { device?.gatt?.disconnect(); device=null; connected=false; announce('Device disconnected.'); }
+  function disconnectDevice() { device?.gatt?.disconnect(); device=null; connected=false; announce('Bluetooth device disconnected.'); }
+  async function connectUsbDevice() {
+    if (!serialSupported) { announce('Web Serial is unavailable. Use Chrome or Edge on desktop over HTTPS or localhost.',true); return; }
+    connecting=true; notice='';
+    try {
+      const serial=(navigator as Navigator & {serial?:WebSerial}).serial;
+      if (!serial) throw new Error('Web Serial API is unavailable in this browser.');
+      const selected=await serial.requestPort();
+      await selected.open({baudRate:115200});
+      const info=selected.getInfo?.();
+      usbPort=selected; usbConnected=true;
+      usbPortInfo=info?.usbVendorId ? 'USB VID 0x'+info.usbVendorId.toString(16).padStart(4,'0').toUpperCase()+(info.usbProductId?' / PID 0x'+info.usbProductId.toString(16).padStart(4,'0').toUpperCase():'') : 'USB serial port';
+      announce('USB serial port opened at 115200 baud. This confirms a serial connection only; ESP32 identity and flashing are not implemented.');
+    } catch (e) {
+      const reason=e instanceof Error?e.message:'Could not open the USB serial port.';
+      if (!reason.toLowerCase().includes('cancel')) announce(reason+' Check that the cable supports data, the board is visible to the OS, and no other app is using the port.',true);
+    } finally { connecting=false; }
+  }
+  function disconnectUsbDevice() {
+    const port=usbPort; usbPort=null; usbConnected=false; usbPortInfo='';
+    if (port) void port.close().catch(()=>{});
+    announce('USB serial port closed.');
+  }
 </script>
 <svelte:head><title>Kairo — Your companion, connected</title><meta name="description" content="The control center for your Kairo-powered Cheeko Gotchi." /></svelte:head>
 <div class="shell" class:compact>
@@ -48,7 +75,7 @@
     <button class="settings-link" onclick={()=>settings=true}>⚙　Settings</button><div class="side-foot">KAIRO PORTAL <span>0.2.0</span></div>
   </aside>
   <main>
-    <header><div class="crumb">WORKSPACE <b>/</b> {titles[page]}</div><div class="top-actions"><span class="connection"><i class:online={connected}></i>{connected?'Device online':'No device connected'}</span>{#if connected}<button class="btn outline" onclick={disconnectDevice}>Disconnect</button>{:else}<button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'＋ Connect device'}</button>{/if}<button class="profile" onclick={()=>settings=true}>K</button></div></header>
+    <header><div class="crumb">WORKSPACE <b>/</b> {titles[page]}</div><div class="top-actions"><span class="connection"><i class:online={connected || usbConnected}></i>{connected?'Bluetooth connected':usbConnected?'USB connected':'No device connected'}</span>{#if connected}<button class="btn outline" onclick={disconnectDevice}>Disconnect BLE</button>{:else}<button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'＋ Connect BLE'}</button>{/if}{#if usbConnected}<button class="btn outline" onclick={disconnectUsbDevice}>Disconnect USB</button>{:else}<button class="btn outline" onclick={connectUsbDevice} disabled={connecting}>Connect USB</button>{/if}<button class="profile" onclick={()=>settings=true}>K</button></div></header>
     {#if notice}<div class:bad={error} class="notice"><span>{error?'!':'i'}</span>{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
     {#if page==='overview'}
       <section class="welcome"><div><div class="eyebrow">YOUR PERSONAL DEVICE HUB</div><h1>Welcome to <em>Kairo.</em></h1><p>Everything your Cheeko Gotchi needs, in one place.</p></div><span class="date-chip">✳　YOUR COMPANION, AT A GLANCE</span></section>
@@ -71,7 +98,7 @@
       <section class="updates"><article><span>⌁</span><b>Bluetooth</b><p>Device discovery and management over BLE. Firmware must expose the Kairo management service.</p><small class:good={bluetoothSupported}>{bluetoothSupported?'BROWSER API AVAILABLE':'NOT SUPPORTED IN THIS BROWSER'}</small></article><article><span>⌗</span><b>USB connection</b><p>Desktop firmware flashing through a compatible serial bootloader and verified firmware image.</p><small class:good={serialSupported}>{serialSupported?'WEB SERIAL AVAILABLE':'WEB SERIAL UNAVAILABLE'}</small></article></section>
     {:else}
       <section class="page-intro"><div class="eyebrow">YOUR COMPANION</div><h1>Meet your <em>device.</em></h1><p>Connection, identity and hardware information for your Cheeko Gotchi.</p></section>
-      <section class="device-layout"><article class="device-card"><div class="device-card-head"><span class="eyebrow">DEVICE PROFILE</span><small class:good={connected}>{connected?'● CONNECTED':'● NOT CONNECTED'}</small></div><div class="device-drawing"><div class="device-ring"></div><div class="device-screen"><b>••</b><i>⌣</i></div></div><h2>{connected?(device?.name||'Cgotchi'):'Cheeko Gotchi'}</h2><p>Your Kairo companion</p>{#if connected}<button class="btn outline full" onclick={disconnectDevice}>Disconnect device</button>{:else}<button class="btn primary full" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect device'}</button>{/if}</article><article class="details"><div class="eyebrow">DEVICE INFORMATION</div><div class="detail"><span>Device name</span><b>{device?.name||'Cheeko Gotchi'}</b></div><div class="detail"><span>Connection</span><b>{connected?'Bluetooth LE':'—'}</b></div><div class="detail"><span>Device identifier</span><b>{device?.id?device.id.slice(0,12)+'…':'—'}</b></div><div class="detail"><span>Firmware version</span><b>Not available</b></div><div class="detail"><span>Hardware revision</span><b>Not available</b></div><div class="protocol"><b>ⓘ</b><p>Bluetooth connection is currently a basic link check. Device identity, app inventory and firmware management need the Kairo GATT protocol in device firmware.</p></div></article></section>
+      <section class="device-layout"><article class="device-card"><div class="device-card-head"><span class="eyebrow">DEVICE PROFILE</span><small class:good={connected}>{connected?'● CONNECTED':'● NOT CONNECTED'}</small></div><div class="device-drawing"><div class="device-ring"></div><div class="device-screen"><b>••</b><i>⌣</i></div></div><h2>{connected?(device?.name||'Cgotchi'):'Cheeko Gotchi'}</h2><p>Your Kairo companion</p>{#if connected}<button class="btn outline full" onclick={disconnectDevice}>Disconnect device</button>{:else}<button class="btn primary full" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect device'}</button>{/if}</article><article class="details"><div class="eyebrow">DEVICE INFORMATION</div><div class="detail"><span>Device name</span><b>{device?.name||'Cheeko Gotchi'}</b></div><div class="detail"><span>Connection</span><b>{connected?'Bluetooth LE':usbConnected?'USB Serial':'—'}</b></div><div class="detail"><span>USB port</span><b>{usbConnected?usbPortInfo:'Not connected'}</b></div><div class="detail"><span>Device identifier</span><b>{device?.id?device.id.slice(0,12)+'…':'—'}</b></div><div class="detail"><span>Firmware version</span><b>Not available</b></div><div class="detail"><span>Hardware revision</span><b>Not available</b></div><div class="protocol"><b>ⓘ</b><p>Bluetooth connection is currently a basic link check. Device identity, app inventory and firmware management need the Kairo GATT protocol in device firmware.</p></div></article></section>
     {/if}
     <footer>© 2026 KAIRO · A SAMOCHI PROJECT <span>MADE FOR YOUR LITTLE WORLD　✳</span></footer>
   </main>
