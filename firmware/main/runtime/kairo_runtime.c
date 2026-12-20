@@ -1,122 +1,164 @@
 #include "kairo_runtime.h"
-#include <stdlib.h>
-#include <stdbool.h>
-#include <string.h>
+
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <dirent.h>
 #include <sys/stat.h>
+
 #include "esp_log.h"
 #include "esp_spiffs.h"
-#include "lua.h"
-#include "lauxlib.h"
-#include "lualib.h"
-#include "drivers/kairo_accel.h"
-#include "drivers/kairo_audio.h"
-#include "drivers/kairo_display.h"
-#include "network/kairo_network.h"
-#define LUA_MEMORY_LIMIT (256U*1024U)
-#define LUA_SCRIPT_LIMIT (32U*1024U)
-#define LUA_INSTRUCTION_BUDGET 200000
-static const char *TAG="kairo_lua";
-static size_t s_memory_used;
-static int s_budget;
-static void *limited_alloc(void *ud,void *ptr,size_t old_size,size_t new_size){
- size_t *used=(size_t *)ud;size_t old=ptr?old_size:0;
- if(new_size==0){free(ptr);*used=(*used>=old)?*used-old:0;return NULL;}
- if(new_size>old&&(*used+(new_size-old)>LUA_MEMORY_LIMIT))return NULL;
- void *next=realloc(ptr,new_size);if(next)*used=(*used>=old?*used-old:0)+new_size;return next;
-}
-static int l_kairo_log(lua_State *L){const char *msg=luaL_checkstring(L,1);ESP_LOGI(TAG,"app: %s",msg);return 0;}
-static void budget_hook(lua_State *L,lua_Debug *ar){(void)ar;s_budget-=1000;if(s_budget<=0)luaL_error(L,"execution budget exceeded");}
-static int l_kairo_accel(lua_State *L){
- int16_t x=0,y=0,z=0;esp_err_t e=kairo_accel_read(&x,&y,&z);
- if(e!=ESP_OK)return luaL_error(L,"accelerometer unavailable: %s",esp_err_to_name(e));
- lua_pushinteger(L,x);lua_pushinteger(L,y);lua_pushinteger(L,z);return 3;
-}
-static int l_kairo_tone(lua_State *L){
- lua_Integer hz=luaL_checkinteger(L,1),ms=luaL_checkinteger(L,2);
- if(hz<100||hz>4000||ms<1||ms>1000)return luaL_error(L,"tone range: 100-4000 Hz, 1-1000 ms");
- lua_pushboolean(L,kairo_audio_play_tone((uint16_t)hz,(uint16_t)ms)==ESP_OK);return 1;
-}
-static int l_kairo_notify(lua_State *L){
- const char *title=luaL_checkstring(L,1);const char *body=luaL_optstring(L,2,"");
- lua_pushboolean(L,kairo_display_show_notification("Kairo App",title,body)==ESP_OK);return 1;
-}
-static int l_kairo_status(lua_State *L){
- const char *status=luaL_checkstring(L,1);
- lua_pushboolean(L,kairo_display_set_status(status)==ESP_OK);return 1;
-}
-static int l_kairo_network_status(lua_State *L){
- char status[128]={0};esp_err_t e=kairo_network_status_json(status,sizeof(status));
- if(e!=ESP_OK)return luaL_error(L,"network status unavailable");
- lua_pushstring(L,status);return 1;
-}
-static void open_sandbox(lua_State *L){
- luaL_requiref(L,LUA_GNAME,luaopen_base,1);lua_pop(L,1);
- luaL_requiref(L,LUA_TABLIBNAME,luaopen_table,1);lua_pop(L,1);
- luaL_requiref(L,LUA_STRLIBNAME,luaopen_string,1);lua_pop(L,1);
- luaL_requiref(L,LUA_MATHLIBNAME,luaopen_math,1);lua_pop(L,1);
- luaL_requiref(L,LUA_UTF8LIBNAME,luaopen_utf8,1);lua_pop(L,1);
- lua_pushnil(L);lua_setglobal(L,"dofile");lua_pushnil(L);lua_setglobal(L,"loadfile");
- lua_pushnil(L);lua_setglobal(L,"load");lua_pushnil(L);lua_setglobal(L,"collectgarbage");
- lua_newtable(L);
- lua_pushcfunction(L,l_kairo_log);lua_setfield(L,-2,"log");
- lua_pushcfunction(L,l_kairo_accel);lua_setfield(L,-2,"read_accel");
- lua_pushcfunction(L,l_kairo_tone);lua_setfield(L,-2,"play_tone");
- lua_pushcfunction(L,l_kairo_notify);lua_setfield(L,-2,"notify");
- lua_pushcfunction(L,l_kairo_status);lua_setfield(L,-2,"set_status");
- lua_pushcfunction(L,l_kairo_network_status);lua_setfield(L,-2,"network_status");
- lua_setglobal(L,"kairo");
-}
-esp_err_t kairo_runtime_run(const char *script,size_t length){
- if(!script||!length||length>LUA_SCRIPT_LIMIT)return ESP_ERR_INVALID_SIZE;
- s_memory_used=0;lua_State *L=lua_newstate(limited_alloc,&s_memory_used,0x4B414952U);if(!L)return ESP_ERR_NO_MEM;
- open_sandbox(L);s_budget=LUA_INSTRUCTION_BUDGET;lua_sethook(L,budget_hook,LUA_MASKCOUNT,1000);
- int rc=luaL_loadbufferx(L,script,length,"kairo-app","t");if(rc==LUA_OK)rc=lua_pcall(L,0,0,0);
- if(rc!=LUA_OK){const char *err=lua_tostring(L,-1);ESP_LOGE(TAG,"script failed: %s",err?err:"unknown Lua error");}
- lua_close(L);return rc==LUA_OK?ESP_OK:ESP_FAIL;
-}
-esp_err_t kairo_runtime_run_app(const char *app_id){
- if(!app_id||!app_id[0]||strlen(app_id)>32)return ESP_ERR_INVALID_ARG;
- for(const char *p=app_id;*p;p++)if(!((*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||*p=='_'||*p=='-'))return ESP_ERR_INVALID_ARG;
- char path[64];snprintf(path,sizeof(path),"/apps/%.32s/main.lua",app_id);
- FILE *f=fopen(path,"rb");if(!f)return ESP_ERR_NOT_FOUND;
- if(fseek(f,0,SEEK_END)!=0){fclose(f);return ESP_FAIL;}
- long size=ftell(f);if(size<=0||size>LUA_SCRIPT_LIMIT){fclose(f);return ESP_ERR_INVALID_SIZE;}
- rewind(f);char *src=malloc((size_t)size);if(!src){fclose(f);return ESP_ERR_NO_MEM;}
- size_t got=fread(src,1,(size_t)size,f);fclose(f);
- esp_err_t e=got==(size_t)size?kairo_runtime_run(src,got):ESP_FAIL;free(src);return e;
-}
-esp_err_t kairo_runtime_init(void){
- static const char smoke[]="kairo.log('sandboxed Lua runtime ready')";
- ESP_LOGI(TAG,"Lua sandbox: memory=%u bytes script=%u bytes budget=%u instructions",LUA_MEMORY_LIMIT,LUA_SCRIPT_LIMIT,LUA_INSTRUCTION_BUDGET);
- esp_vfs_spiffs_conf_t conf={.base_path="/apps",.partition_label="spiffs",.max_files=4,.format_if_mount_failed=false};
- esp_err_t e=esp_vfs_spiffs_register(&conf);
- if(e!=ESP_OK){ESP_LOGW(TAG,"SPIFFS app volume unavailable (%s); running embedded smoke test",esp_err_to_name(e));return kairo_runtime_run(smoke,sizeof(smoke)-1);}
- size_t total=0,used=0;if(esp_spiffs_info("spiffs",&total,&used)==ESP_OK)ESP_LOGI(TAG,"App storage: %u/%u bytes used",used,total);
- e=kairo_runtime_run_app("hello");
- if(e==ESP_ERR_NOT_FOUND){ESP_LOGW(TAG,"No installed hello app; running embedded smoke test");return kairo_runtime_run(smoke,sizeof(smoke)-1);}
- return e;
+#include "wasm_export.h"
+
+#define KAIRO_WASM_FILE_LIMIT (512U * 1024U)
+#define KAIRO_WASM_STACK_SIZE (16U * 1024U)
+#define KAIRO_WASM_HEAP_SIZE (64U * 1024U)
+
+static const char *TAG = "kairo_wasm";
+static bool s_wamr_ready;
+static bool s_apps_mounted;
+
+static bool valid_app_id(const char *id)
+{
+    if (!id || !id[0] || strlen(id) > 32) return false;
+    for (const char *p = id; *p; ++p) {
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == '_' || *p == '-')) return false;
+    }
+    return true;
 }
 
-static bool valid_app_id(const char *id){
- if(!id||!id[0]||strlen(id)>32)return false;
- for(const char *p=id;*p;p++)if(!((*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||*p=='_'||*p=='-'))return false;
- return true;
+esp_err_t kairo_runtime_init(void)
+{
+    if (!s_wamr_ready) {
+        if (!wasm_runtime_init()) {
+            ESP_LOGE(TAG, "WAMR initialization failed");
+            return ESP_FAIL;
+        }
+        s_wamr_ready = true;
+        ESP_LOGI(TAG, "WAMR initialized (ESP32-S3 interpreter; bounded app stack/heap)");
+    }
+
+    const esp_vfs_spiffs_conf_t conf = {
+        .base_path = "/apps",
+        .partition_label = "spiffs",
+        .max_files = 6,
+        .format_if_mount_failed = false,
+    };
+    esp_err_t err = esp_vfs_spiffs_register(&conf);
+    if (err == ESP_OK) {
+        s_apps_mounted = true;
+        size_t total = 0, used = 0;
+        if (esp_spiffs_info("spiffs", &total, &used) == ESP_OK) {
+            ESP_LOGI(TAG, "WASM app volume mounted: %u/%u bytes used", used, total);
+        }
+        return ESP_OK;
+    }
+
+    // Firmware must remain usable when the optional app volume is blank or absent.
+    ESP_LOGW(TAG, "App volume unavailable (%s); firmware continues without installed apps",
+             esp_err_to_name(err));
+    return ESP_OK;
 }
-esp_err_t kairo_runtime_list_apps(char *out,size_t capacity){
- if(!out||capacity<16)return ESP_ERR_INVALID_ARG;
- DIR *dir=opendir("/apps");if(!dir)return ESP_ERR_NOT_FOUND;
- size_t used=(size_t)snprintf(out,capacity,"{\"apps\":[");bool first=true;struct dirent *entry;
- while((entry=readdir(dir))!=NULL){
-  if(!valid_app_id(entry->d_name))continue;
-  char path[64];snprintf(path,sizeof(path),"/apps/%.32s",entry->d_name);
-  struct stat st;if(stat(path,&st)!=0||!S_ISDIR(st.st_mode))continue;
-  int n=snprintf(out+used,capacity-used,"%s\"%s\"",first?"":",",entry->d_name);
-  if(n<0||(size_t)n>=capacity-used){closedir(dir);return ESP_ERR_INVALID_SIZE;}
-  used+=(size_t)n;first=false;
- }
- closedir(dir);
- if(used+3>capacity)return ESP_ERR_INVALID_SIZE;
- memcpy(out+used,"]}",3);return ESP_OK;
+
+esp_err_t kairo_runtime_run_app(const char *app_id)
+{
+    if (!s_wamr_ready) return ESP_ERR_INVALID_STATE;
+    if (!valid_app_id(app_id)) return ESP_ERR_INVALID_ARG;
+    if (!s_apps_mounted) return ESP_ERR_NOT_FOUND;
+
+    char path[64];
+    int path_len = snprintf(path, sizeof(path), "/apps/%.32s/main.wasm", app_id);
+    if (path_len <= 0 || (size_t)path_len >= sizeof(path)) return ESP_ERR_INVALID_ARG;
+
+    FILE *file = fopen(path, "rb");
+    if (!file) return ESP_ERR_NOT_FOUND;
+    if (fseek(file, 0, SEEK_END) != 0) {
+        fclose(file);
+        return ESP_FAIL;
+    }
+    long file_size = ftell(file);
+    if (file_size <= 0 || (unsigned long)file_size > KAIRO_WASM_FILE_LIMIT) {
+        fclose(file);
+        return ESP_ERR_INVALID_SIZE;
+    }
+    rewind(file);
+
+    uint8_t *wasm = malloc((size_t)file_size);
+    if (!wasm) {
+        fclose(file);
+        return ESP_ERR_NO_MEM;
+    }
+    size_t bytes_read = fread(wasm, 1, (size_t)file_size, file);
+    fclose(file);
+    if (bytes_read != (size_t)file_size) {
+        free(wasm);
+        return ESP_FAIL;
+    }
+
+    char error[160] = {0};
+    wasm_module_t module = wasm_runtime_load(wasm, (uint32_t)bytes_read,
+                                              error, sizeof(error));
+    free(wasm);
+    if (!module) {
+        ESP_LOGE(TAG, "WASM load failed for %s: %s", app_id, error);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    wasm_module_inst_t instance = wasm_runtime_instantiate(
+        module, KAIRO_WASM_STACK_SIZE, KAIRO_WASM_HEAP_SIZE,
+        error, sizeof(error));
+    if (!instance) {
+        ESP_LOGE(TAG, "WASM instantiate failed for %s: %s", app_id, error);
+        wasm_runtime_unload(module);
+        return ESP_ERR_NO_MEM;
+    }
+
+    ESP_LOGI(TAG, "Launching WASM app: %s", app_id);
+    wasm_application_execute_main(instance, 0, NULL);
+    const char *exception = wasm_runtime_get_exception(instance);
+    if (exception) {
+        ESP_LOGE(TAG, "WASM app %s trapped: %s", app_id, exception);
+    }
+
+    wasm_runtime_deinstantiate(instance);
+    wasm_runtime_unload(module);
+    return exception ? ESP_FAIL : ESP_OK;
+}
+
+esp_err_t kairo_runtime_list_apps(char *out, size_t capacity)
+{
+    if (!out || capacity < 16) return ESP_ERR_INVALID_ARG;
+    if (!s_apps_mounted) {
+        int n = snprintf(out, capacity, "{\"apps\":[]}");
+        return (n > 0 && (size_t)n < capacity) ? ESP_OK : ESP_ERR_INVALID_SIZE;
+    }
+
+    DIR *dir = opendir("/apps");
+    if (!dir) return ESP_ERR_NOT_FOUND;
+    size_t used = (size_t)snprintf(out, capacity, "{\"apps\":[");
+    bool first = true;
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        if (!valid_app_id(entry->d_name)) continue;
+        char app_path[64];
+        snprintf(app_path, sizeof(app_path), "/apps/%.32s", entry->d_name);
+        struct stat st;
+        if (stat(app_path, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        char wasm_path[80];
+        snprintf(wasm_path, sizeof(wasm_path), "%s/main.wasm", app_path);
+        if (stat(wasm_path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        int n = snprintf(out + used, capacity - used, "%s\"%s\"",
+                         first ? "" : ",", entry->d_name);
+        if (n < 0 || (size_t)n >= capacity - used) {
+            closedir(dir);
+            return ESP_ERR_INVALID_SIZE;
+        }
+        used += (size_t)n;
+        first = false;
+    }
+    closedir(dir);
+    if (used + 3 > capacity) return ESP_ERR_INVALID_SIZE;
+    memcpy(out + used, "]}", 3);
+    return ESP_OK;
 }
