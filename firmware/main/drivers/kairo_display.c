@@ -13,6 +13,7 @@
 #include "esp_lvgl_port.h"
 #include "lvgl.h"
 #include "kairo_touch.h"
+#include "kairo_pet.h"
 #define LCD_W 240
 #define LCD_H 296
 #define UI_W 296
@@ -134,6 +135,7 @@ static void create_home(void){
  lv_obj_t *hint=lv_label_create(scr);lv_label_set_text(hint,"TAP OR VOL +/- TO CHANGE FACE");
  lv_obj_set_pos(hint,18,UI_H-24);lv_obj_set_style_text_color(hint,lv_color_hex(0x71717A),0);
  lv_obj_add_event_cb(scr,watchface_click_cb,LV_EVENT_CLICKED,NULL);
+ kairo_pet_create(scr);
  apply_watchface_theme();
  lv_timer_create(watchface_timer_cb,250,NULL);
 }
