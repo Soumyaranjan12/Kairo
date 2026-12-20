@@ -1,6 +1,7 @@
 #include "kairo_display.h"
 #include <stdint.h>
 #include <stdio.h>
+#include <time.h>
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
@@ -160,6 +161,13 @@ esp_err_t kairo_display_attach_touch(void){
  lv_indev_set_read_cb(s_touch_indev,touch_read_cb);
  lv_indev_set_display(s_touch_indev,s_disp);
  return ESP_OK;
+}
+esp_err_t kairo_display_next_watchface(int direction){
+ if(!s_disp)return ESP_ERR_INVALID_STATE;
+ if(!lvgl_port_lock(0))return ESP_ERR_TIMEOUT;
+ if(direction<0)s_face_index=(uint8_t)((s_face_index+9U)%10U);
+ else s_face_index=(uint8_t)((s_face_index+1U)%10U);
+ apply_watchface_theme();lvgl_port_unlock();return ESP_OK;
 }
 esp_err_t kairo_display_set_status(const char *status){
  if(!status||!s_status_label)return ESP_ERR_INVALID_STATE;
