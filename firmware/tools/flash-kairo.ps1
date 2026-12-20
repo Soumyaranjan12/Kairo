@@ -35,7 +35,8 @@ foreach ($property in $manifest.flash_files.PSObject.Properties) {
     if (-not $expected.ContainsKey($fileName)) { throw "No SHA-256 entry for $fileName" }
     $actual = (Get-FileHash -Algorithm SHA256 $imagePath).Hash.ToLowerInvariant()
     if ($actual -ne $expected[$fileName]) { throw "SHA-256 mismatch: $fileName" }
-    $offset = [Convert]::ToUInt32($offsetText.TrimStart('0','x','X'), 16)
+    $offsetDigits = $offsetText -replace '^0[xX]', ''
+    $offset = [Convert]::ToUInt32($offsetDigits, 16)
     $images += [pscustomobject]@{ Offset = $offset; File = $fileName; Path = $imagePath }
 }
 $images = @($images | Sort-Object Offset)
