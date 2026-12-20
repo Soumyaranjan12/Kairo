@@ -16,8 +16,8 @@
 #include "kairo_pet.h"
 #define LCD_W 240
 #define LCD_H 296
-#define UI_W 296
-#define UI_H 240
+#define UI_W 240
+#define UI_H 296
 #define PIN_LCD_DC 8
 #define PIN_LCD_SCLK 9
 #define PIN_LCD_MOSI 10
@@ -69,12 +69,12 @@ static void apply_watchface_theme(void) {
  if(s_clock_label)lv_obj_set_style_text_color(s_clock_label,lv_color_hex(f->foreground),0);
  if(s_date_label)lv_obj_set_style_text_color(s_date_label,lv_color_hex(f->foreground),0);
  if(s_battery_label)lv_obj_set_style_text_color(s_battery_label,lv_color_hex(f->accent),0);
- static const lv_coord_t clock_x[10]={18,48,18,112,22,62,18,18,126,42};
- static const lv_coord_t clock_y[10]={66,52,74,42,82,58,68,58,48,76};
- static const lv_coord_t date_y[10]={116,112,128,96,132,118,120,108,108,128};
+ static const lv_coord_t clock_x[10]={12,12,12,12,12,12,12,12,12,12};
+ static const lv_coord_t clock_y[10]={58,52,64,56,70,58,62,56,54,66};
+ static const lv_coord_t date_y[10]={110,110,116,108,120,112,112,108,108,116};
  lv_obj_set_pos(s_clock_label,clock_x[s_face_index],clock_y[s_face_index]);
- lv_obj_set_pos(s_date_label,20,date_y[s_face_index]);
- lv_obj_set_pos(s_battery_label,20,164);
+ lv_obj_set_pos(s_date_label,12,date_y[s_face_index]);
+ lv_obj_set_pos(s_battery_label,12,152);
  if(s_face_label){lv_label_set_text_fmt(s_face_label,"%02u / 10   %s",s_face_index+1,f->name);lv_obj_set_style_text_color(s_face_label,lv_color_hex(f->accent),0);}
  if(s_motion_dot)lv_obj_set_style_bg_color(s_motion_dot,lv_color_hex(f->accent),0);
 }
@@ -97,12 +97,12 @@ static void watchface_timer_cb(lv_timer_t *timer) {
  s_animation_tick++;
  if(s_motion_dot){
   int phase=(int)(s_animation_tick%240U);
-  int x=12+(phase*270/240),y=198;
+  int x=12+(phase*206/240),y=248;
   switch(s_face_index%5U){
-   case 1:x=145;y=78+(phase%92);break;
-   case 2:x=12+(phase*270/240);y=58+(phase*100/240);break;
-   case 3:x=20+((phase/24)%2)*245;y=198;break;
-   case 4:x=145+(phase<120?phase:240-phase)-60;y=198;break;
+   case 1:x=118;y=78+(phase%100);break;
+   case 2:x=12+(phase*206/240);y=58+(phase*120/240);break;
+   case 3:x=20+((phase/24)%2)*200;y=248;break;
+   case 4:x=58+(phase<120?phase:240-phase);y=248;break;
    default:break;
   }
   lv_obj_set_pos(s_motion_dot,x,y);
@@ -121,19 +121,19 @@ static void create_home(void){
  lv_obj_set_size(top,UI_W,4);lv_obj_set_pos(top,0,0);
  lv_obj_set_style_bg_color(top,lv_color_hex(0xE11D48),0);lv_obj_set_style_bg_opa(top,LV_OPA_COVER,0);
  lv_obj_t *brand=lv_label_create(scr);lv_label_set_text(brand,"KAIRO");
- lv_obj_set_pos(brand,18,14);lv_obj_set_style_text_color(brand,lv_color_hex(0xA1A1AA),0);
+ lv_obj_set_pos(brand,12,12);lv_obj_set_style_text_color(brand,lv_color_hex(0xA1A1AA),0);
  s_face_label=lv_label_create(scr);lv_obj_set_pos(s_face_label,UI_W-112,14);
  s_clock_label=lv_label_create(scr);lv_label_set_text(s_clock_label,"--:--:--");
- lv_obj_set_pos(s_clock_label,18,66);
+ lv_obj_set_pos(s_clock_label,12,58);
  s_date_label=lv_label_create(scr);lv_label_set_text(s_date_label,"SYNC TIME FROM PORTAL");
- lv_obj_set_pos(s_date_label,20,116);
- s_battery_label=lv_label_create(scr);lv_label_set_text(s_battery_label,"BATTERY  --%  |  NOT REPORTED");
- lv_obj_set_pos(s_battery_label,20,164);
+ lv_obj_set_pos(s_date_label,12,110);
+ s_battery_label=lv_label_create(scr);lv_label_set_text(s_battery_label,"BATTERY --% (UNKNOWN)");
+ lv_obj_set_pos(s_battery_label,12,152);
  s_motion_dot=lv_obj_create(scr);lv_obj_remove_style_all(s_motion_dot);
  lv_obj_set_size(s_motion_dot,10,10);lv_obj_set_style_radius(s_motion_dot,5,0);
- lv_obj_set_style_bg_opa(s_motion_dot,LV_OPA_COVER,0);lv_obj_set_pos(s_motion_dot,12,198);
+ lv_obj_set_style_bg_opa(s_motion_dot,LV_OPA_COVER,0);lv_obj_set_pos(s_motion_dot,12,248);
  lv_obj_t *hint=lv_label_create(scr);lv_label_set_text(hint,"TAP OR VOL +/- TO CHANGE FACE");
- lv_obj_set_pos(hint,18,UI_H-24);lv_obj_set_style_text_color(hint,lv_color_hex(0x71717A),0);
+ lv_obj_set_pos(hint,12,UI_H-24);lv_obj_set_style_text_color(hint,lv_color_hex(0x71717A),0);
  lv_obj_add_event_cb(scr,watchface_click_cb,LV_EVENT_CLICKED,NULL);
  kairo_pet_create(scr);
  apply_watchface_theme();
@@ -150,7 +150,7 @@ esp_err_t kairo_display_init(void){
  ESP_RETURN_ON_ERROR(gpio_set_level(PIN_LCD_BL,0),TAG,"backlight off");
  spi_bus_config_t bus=JD9853_PANEL_BUS_SPI_CONFIG(PIN_LCD_SCLK,PIN_LCD_MOSI,LCD_W*40*2);
  ESP_RETURN_ON_ERROR(spi_bus_initialize(LCD_HOST,&bus,SPI_DMA_CH_AUTO),TAG,"SPI bus init");
- esp_lcd_panel_io_spi_config_t io=JD9853_PANEL_IO_SPI_CONFIG(PIN_LCD_CS,PIN_LCD_DC,NULL,NULL);io.pclk_hz=40*1000*1000;
+ esp_lcd_panel_io_spi_config_t io=JD9853_PANEL_IO_SPI_CONFIG(PIN_LCD_CS,PIN_LCD_DC,NULL,NULL);
  ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_HOST,&io,&s_io),TAG,"panel IO");
  jd9853_vendor_config_t vendor={.init_cmds=s_init,.init_cmds_size=sizeof(s_init)/sizeof(s_init[0])};
  esp_lcd_panel_dev_config_t cfg={.reset_gpio_num=PIN_LCD_RST,.rgb_endian=LCD_RGB_ENDIAN_BGR,.bits_per_pixel=16,.vendor_config=&vendor};
@@ -162,12 +162,12 @@ esp_err_t kairo_display_init(void){
  ESP_RETURN_ON_ERROR(lvgl_port_init(&port),TAG,"LVGL port init");
  lvgl_port_display_cfg_t disp={.io_handle=s_io,.panel_handle=s_panel,.buffer_size=LCD_W*20,
   .double_buffer=false,.hres=LCD_W,.vres=LCD_H,.monochrome=false,
-  .rotation={.swap_xy=true,.mirror_x=false,.mirror_y=false},
+  .rotation={.swap_xy=false,.mirror_x=false,.mirror_y=false},
   .color_format=LV_COLOR_FORMAT_RGB565,.flags={.buff_dma=1,.swap_bytes=1}};
  s_disp=lvgl_port_add_disp(&disp);if(!s_disp)return ESP_FAIL;
  if(lvgl_port_lock(0)){create_home();lvgl_port_unlock();}
  ESP_RETURN_ON_ERROR(gpio_set_level(PIN_LCD_BL,1),TAG,"backlight on");
- ESP_LOGI(TAG,"JD9853 and LVGL UI initialized");
+ ESP_LOGI(TAG,"JD9853 240x296 portrait UI ready; SPI2 SCLK=%d MOSI=%d CS=%d DC=%d RST=%d BL=%d; rotation swap_xy=0 mirror_x=0 mirror_y=0",PIN_LCD_SCLK,PIN_LCD_MOSI,PIN_LCD_CS,PIN_LCD_DC,PIN_LCD_RST,PIN_LCD_BL);
  return ESP_OK;
 }
 esp_err_t kairo_display_attach_touch(void){
@@ -215,12 +215,12 @@ esp_err_t kairo_display_show_notification(const char *app,const char *title,cons
  if(!s_disp)return ESP_ERR_INVALID_STATE;
  if(!lvgl_port_lock(0))return ESP_ERR_TIMEOUT;
  if(!s_notification_card){
-  s_notification_card=lv_obj_create(lv_screen_active());lv_obj_set_size(s_notification_card,260,92);lv_obj_set_pos(s_notification_card,18,132);
+  s_notification_card=lv_obj_create(lv_screen_active());lv_obj_set_size(s_notification_card,220,92);lv_obj_set_pos(s_notification_card,10,176);
   lv_obj_set_style_bg_color(s_notification_card,lv_color_hex(0x241018),0);lv_obj_set_style_bg_opa(s_notification_card,LV_OPA_COVER,0);
   lv_obj_set_style_border_color(s_notification_card,lv_color_hex(0xE11D48),0);lv_obj_set_style_radius(s_notification_card,10,0);
   s_notification_title=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_title,8,8);
   s_notification_body=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_body,8,34);
-  lv_obj_set_width(s_notification_body,236);
+  lv_obj_set_width(s_notification_body,196);
  }
  char heading[96];snprintf(heading,sizeof(heading),"%s  •  %s",app&&app[0]?app:"NOTIFICATION",title&&title[0]?title:"New alert");
  lv_label_set_text(s_notification_title,heading);
