@@ -10,8 +10,8 @@
 #include "esp_check.h"
 #include "kairo_display.h"
 #define CST810_ADDR 0x15
-#define SCREEN_W 296
-#define SCREEN_H 240
+#define SCREEN_W 240
+#define SCREEN_H 296
 static const char *TAG="kairo_touch";
 static i2c_master_dev_handle_t s_dev;
 static float s_cal[6]={1,0,0,0,1,0};
@@ -37,10 +37,10 @@ bool kairo_touch_read(int *x,int *y) {
  int rx,ry;if(!raw_read(&rx,&ry))return false;
  if(s_calibrated){*x=(int)(s_cal[0]*rx+s_cal[1]*ry+s_cal[2]+0.5f);*y=(int)(s_cal[3]*rx+s_cal[4]*ry+s_cal[5]+0.5f);}
  else {
-  // Reference-unit transform for the rotated CST810 sensor, mapped to
-  // Kairo's 296x240 landscape coordinate space. User calibration overrides it.
-  *x=(int)(((260.0f-(float)rx)*216.0f/222.0f)+40.0f);
-  *y=(int)((((float)ry-12.0f)*180.0f/211.0f)+30.0f);
+  // Match the Cheeko vendor reference: native 240x296 panel coordinates.
+  // A saved three-point affine calibration overrides this identity mapping.
+  *x=rx;
+  *y=ry;
  }
  if(*x<0) *x=0;
  if(*x>=SCREEN_W) *x=SCREEN_W-1;
@@ -57,7 +57,7 @@ static bool solve_affine(const double rx[3],const double ry[3],const double s[3]
  return true;
 }
 esp_err_t kairo_touch_calibrate(void) {
- const int target[3][2]={{36,32},{260,32},{148,208}};
+ const int target[3][2]={{30,36},{210,36},{120,260}};
  double rx[3],ry[3],sx[3],sy[3];
  ESP_LOGW(TAG,"Touch calibration started. Tap each red/yellow target; each point times out after 30 seconds.");
  for(int p=0;p<3;p++){
