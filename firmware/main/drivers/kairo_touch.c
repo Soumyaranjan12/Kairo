@@ -36,7 +36,12 @@ esp_err_t kairo_touch_init(void) {
 bool kairo_touch_read(int *x,int *y) {
  int rx,ry;if(!raw_read(&rx,&ry))return false;
  if(s_calibrated){*x=(int)(s_cal[0]*rx+s_cal[1]*ry+s_cal[2]+0.5f);*y=(int)(s_cal[3]*rx+s_cal[4]*ry+s_cal[5]+0.5f);}
- else {*x=rx;*y=ry;}
+ else {
+  // Reference-unit transform for the rotated CST810 sensor, mapped to
+  // Kairo's 296x240 landscape coordinate space. User calibration overrides it.
+  *x=(int)(((260.0f-(float)rx)*216.0f/222.0f)+40.0f);
+  *y=(int)((((float)ry-12.0f)*180.0f/211.0f)+30.0f);
+ }
  if(*x<0) *x=0;
  if(*x>=SCREEN_W) *x=SCREEN_W-1;
  if(*y<0) *y=0;
