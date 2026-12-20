@@ -27,10 +27,12 @@ Do not use the separate portal Pages artifact. Use the firmware build artifact s
 
 Close any serial monitor first; only one program can own COM7 at a time. Find the current COM port in Windows Device Manager (it may not remain COM7).
 
-From the repository root, run:
+You do not need to clone the repository. Download the script directly from GitHub and run it:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\firmware\tools\flash-kairo.ps1 -Port COM7 -BundleDir "$HOME\Downloads\kairo-firmware"
+$script = "$HOME\Downloads\flash-kairo.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/Soumyaranjan12/Kairo/main/firmware/tools/flash-kairo.ps1" -OutFile $script
+powershell -ExecutionPolicy Bypass -File $script -Port COM7 -BundleDir "$HOME\Downloads\kairo-firmware"
 ```
 
 The script:
