@@ -53,13 +53,13 @@ def main() -> None:
 
     # The ELF is for symbolication only. It is deliberately excluded from
     # flasher_args.json and SHA256SUMS.txt so no flashing tool can write it.
-    elf = BUILD / "kairo.elf"
+    elf = BUILD / "kairo_firmware.elf"
     if not elf.is_file():
         raise SystemExit(f"Missing matching ELF debug symbols: {elf}")
-    shutil.copy2(elf, OUT / "kairo.elf")
+    shutil.copy2(elf, OUT / "kairo_firmware.elf")
     elf_hash = hashlib.sha256(elf.read_bytes()).hexdigest()
     (OUT / "DEBUG_SYMBOLS.txt").write_text(
-        "kairo.elf is the exact unstripped ELF from this firmware build.\n"
+        "kairo_firmware.elf is the exact unstripped ELF from this firmware build.\n"
         f"SHA256: {elf_hash}\n"
         "Use it with xtensa-esp32s3-elf-addr2line; do not flash this file.\n",
         encoding="utf-8",
