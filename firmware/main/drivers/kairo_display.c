@@ -68,6 +68,12 @@ static void apply_watchface_theme(void) {
  if(s_clock_label)lv_obj_set_style_text_color(s_clock_label,lv_color_hex(f->foreground),0);
  if(s_date_label)lv_obj_set_style_text_color(s_date_label,lv_color_hex(f->foreground),0);
  if(s_battery_label)lv_obj_set_style_text_color(s_battery_label,lv_color_hex(f->accent),0);
+ static const lv_coord_t clock_x[10]={18,48,18,112,22,62,18,18,126,42};
+ static const lv_coord_t clock_y[10]={66,52,74,42,82,58,68,58,48,76};
+ static const lv_coord_t date_y[10]={116,112,128,96,132,118,120,108,108,128};
+ lv_obj_set_pos(s_clock_label,clock_x[s_face_index],clock_y[s_face_index]);
+ lv_obj_set_pos(s_date_label,20,date_y[s_face_index]);
+ lv_obj_set_pos(s_battery_label,20,164);
  if(s_face_label){lv_label_set_text_fmt(s_face_label,"%02u / 10   %s",s_face_index+1,f->name);lv_obj_set_style_text_color(s_face_label,lv_color_hex(f->accent),0);}
  if(s_motion_dot)lv_obj_set_style_bg_color(s_motion_dot,lv_color_hex(f->accent),0);
 }
@@ -80,7 +86,8 @@ static void watchface_timer_cb(lv_timer_t *timer) {
  time_t now=time(NULL);struct tm tm_now;
  if(now>1704067200 && localtime_r(&now,&tm_now)) {
   char clock_text[16],date_text[32];
-  strftime(clock_text,sizeof(clock_text),"%H:%M:%S",&tm_now);
+  const char *clock_format=(s_face_index%3U)==0U?"%H:%M:%S":((s_face_index%3U)==1U?"%I:%M %p":"%H:%M");
+  strftime(clock_text,sizeof(clock_text),clock_format,&tm_now);
   strftime(date_text,sizeof(date_text),"%a, %d %b %Y",&tm_now);
   lv_label_set_text(s_clock_label,clock_text);lv_label_set_text(s_date_label,date_text);
  } else {
@@ -88,8 +95,15 @@ static void watchface_timer_cb(lv_timer_t *timer) {
  }
  s_animation_tick++;
  if(s_motion_dot){
-  int x=12+(int)((s_animation_tick*3U)%270U);
-  int y=198+(int)((s_face_index%3U)*5U);
+  int phase=(int)(s_animation_tick%240U);
+  int x=12+(phase*270/240),y=198;
+  switch(s_face_index%5U){
+   case 1:x=145;y=78+(phase%92);break;
+   case 2:x=12+(phase*270/240);y=58+(phase*100/240);break;
+   case 3:x=20+((phase/24)%2)*245;y=198;break;
+   case 4:x=145+(phase<120?phase:240-phase)-60;y=198;break;
+   default:break;
+  }
   lv_obj_set_pos(s_motion_dot,x,y);
   if((s_animation_tick%8U)==0U) {
    const watchface_theme_t *f=&s_faces[s_face_index%10];
