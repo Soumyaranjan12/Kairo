@@ -1,6 +1,7 @@
 #include "kairo_runtime.h"
 
 #include <stdio.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
@@ -117,13 +118,14 @@ esp_err_t kairo_runtime_run_app(const char *app_id)
     ESP_LOGI(TAG, "Launching WASM app: %s", app_id);
     wasm_application_execute_main(instance, 0, NULL);
     const char *exception = wasm_runtime_get_exception(instance);
-    if (exception) {
+    const bool trapped = (exception != NULL);
+    if (trapped) {
         ESP_LOGE(TAG, "WASM app %s trapped: %s", app_id, exception);
     }
 
     wasm_runtime_deinstantiate(instance);
     wasm_runtime_unload(module);
-    return exception ? ESP_FAIL : ESP_OK;
+    return trapped ? ESP_FAIL : ESP_OK;
 }
 
 esp_err_t kairo_runtime_list_apps(char *out, size_t capacity)
