@@ -8,6 +8,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_check.h"
+#include "esp_timer.h"
 #include "kairo_display.h"
 #define CST810_ADDR 0x15
 #define SCREEN_W 296
@@ -16,6 +17,9 @@ static const char *TAG="kairo_touch";
 static i2c_master_dev_handle_t s_dev;
 static float s_cal[6]={1,0,0,0,1,0};
 static bool s_calibrated;
+static void touch_checkpoint(const char *stage) {
+ ESP_LOGI(TAG,"TOUCH CHECKPOINT t=%lld us stage=%s",(long long)esp_timer_get_time(),stage);
+}
 static bool raw_read(int *x,int *y) {
  if(!s_dev||!x||!y)return false;
  uint8_t reg=0x02,d[5]={0};
@@ -24,11 +28,25 @@ static bool raw_read(int *x,int *y) {
  *x=((d[1]&0x0f)<<8)|d[2];*y=((d[3]&0x0f)<<8)|d[4];return true;
 }
 esp_err_t kairo_touch_init(void) {
+ touch_checkpoint("device_config.begin");
  i2c_device_config_t cfg={.dev_addr_length=I2C_ADDR_BIT_LEN_7,.device_address=CST810_ADDR,.scl_speed_hz=400000};
- ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(kairo_board_i2c_bus(),&cfg,&s_dev),TAG,"add CST810");
- nvs_handle_t h;if(nvs_open("kairo",NVS_READONLY,&h)==ESP_OK){
-  size_t n=sizeof(s_cal);if(nvs_get_blob(h,"touchcal",s_cal,&n)==ESP_OK&&n==sizeof(s_cal))s_calibrated=true;
+ touch_checkpoint("i2c_add_device.begin");
+ esp_err_t err=i2c_master_bus_add_device(kairo_board_i2c_bus(),&cfg,&s_dev);
+ if(err!=ESP_OK){ESP_LOGE(TAG,"CST810 add device failed: %s",esp_err_to_name(err));return err;}
+ touch_checkpoint("i2c_add_device.done");
+ nvs_handle_t h;
+ touch_checkpoint("nvs_open.begin");
+ err=nvs_open("kairo",NVS_READONLY,&h);
+ touch_checkpoint("nvs_open.done");
+ if(err==ESP_OK){
+  size_t n=sizeof(s_cal);
+  touch_checkpoint("nvs_get_blob.begin");
+  err=nvs_get_blob(h,"touchcal",s_cal,&n);
+  touch_checkpoint("nvs_get_blob.done");
+  if(err==ESP_OK&&n==sizeof(s_cal))s_calibrated=true;
   nvs_close(h);
+ } else if(err!=ESP_ERR_NVS_NOT_FOUND) {
+  ESP_LOGW(TAG,"Touch calibration NVS open: %s",esp_err_to_name(err));
  }
  ESP_LOGI(TAG,"CST810 ready; affine calibration %s",s_calibrated?"loaded":"not set");
  return ESP_OK;
@@ -37,8 +55,6 @@ bool kairo_touch_read(int *x,int *y) {
  int rx,ry;if(!raw_read(&rx,&ry))return false;
  if(s_calibrated){*x=(int)(s_cal[0]*rx+s_cal[1]*ry+s_cal[2]+0.5f);*y=(int)(s_cal[3]*rx+s_cal[4]*ry+s_cal[5]+0.5f);}
  else {
-  // Reference-unit transform for the rotated CST810 sensor, mapped to
-  // Kairo's 296x240 landscape coordinate space. User calibration overrides it.
   *x=(int)(((260.0f-(float)rx)*216.0f/222.0f)+40.0f);
   *y=(int)((((float)ry-12.0f)*180.0f/211.0f)+30.0f);
  }
