@@ -16,8 +16,8 @@
 #include "kairo_pet.h"
 #define LCD_W 240
 #define LCD_H 296
-#define UI_W 296
-#define UI_H 240
+#define UI_W 240
+#define UI_H 296
 #define PIN_LCD_DC 8
 #define PIN_LCD_SCLK 9
 #define PIN_LCD_MOSI 10
@@ -150,7 +150,7 @@ esp_err_t kairo_display_init(void){
  ESP_RETURN_ON_ERROR(gpio_set_level(PIN_LCD_BL,0),TAG,"backlight off");
  spi_bus_config_t bus=JD9853_PANEL_BUS_SPI_CONFIG(PIN_LCD_SCLK,PIN_LCD_MOSI,LCD_W*40*2);
  ESP_RETURN_ON_ERROR(spi_bus_initialize(LCD_HOST,&bus,SPI_DMA_CH_AUTO),TAG,"SPI bus init");
- esp_lcd_panel_io_spi_config_t io=JD9853_PANEL_IO_SPI_CONFIG(PIN_LCD_CS,PIN_LCD_DC,NULL,NULL);io.pclk_hz=40*1000*1000;
+ esp_lcd_panel_io_spi_config_t io=JD9853_PANEL_IO_SPI_CONFIG(PIN_LCD_CS,PIN_LCD_DC,NULL,NULL);
  ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)LCD_HOST,&io,&s_io),TAG,"panel IO");
  jd9853_vendor_config_t vendor={.init_cmds=s_init,.init_cmds_size=sizeof(s_init)/sizeof(s_init[0])};
  esp_lcd_panel_dev_config_t cfg={.reset_gpio_num=PIN_LCD_RST,.rgb_endian=LCD_RGB_ENDIAN_BGR,.bits_per_pixel=16,.vendor_config=&vendor};
@@ -162,7 +162,7 @@ esp_err_t kairo_display_init(void){
  ESP_RETURN_ON_ERROR(lvgl_port_init(&port),TAG,"LVGL port init");
  lvgl_port_display_cfg_t disp={.io_handle=s_io,.panel_handle=s_panel,.buffer_size=LCD_W*20,
   .double_buffer=false,.hres=LCD_W,.vres=LCD_H,.monochrome=false,
-  .rotation={.swap_xy=true,.mirror_x=false,.mirror_y=false},
+  .rotation={.swap_xy=false,.mirror_x=false,.mirror_y=false},
   .color_format=LV_COLOR_FORMAT_RGB565,.flags={.buff_dma=1,.swap_bytes=1}};
  s_disp=lvgl_port_add_disp(&disp);if(!s_disp)return ESP_FAIL;
  if(lvgl_port_lock(0)){create_home();lvgl_port_unlock();}
@@ -215,12 +215,12 @@ esp_err_t kairo_display_show_notification(const char *app,const char *title,cons
  if(!s_disp)return ESP_ERR_INVALID_STATE;
  if(!lvgl_port_lock(0))return ESP_ERR_TIMEOUT;
  if(!s_notification_card){
-  s_notification_card=lv_obj_create(lv_screen_active());lv_obj_set_size(s_notification_card,260,92);lv_obj_set_pos(s_notification_card,18,132);
+  s_notification_card=lv_obj_create(lv_screen_active());lv_obj_set_size(s_notification_card,220,92);lv_obj_set_pos(s_notification_card,10,132);
   lv_obj_set_style_bg_color(s_notification_card,lv_color_hex(0x241018),0);lv_obj_set_style_bg_opa(s_notification_card,LV_OPA_COVER,0);
   lv_obj_set_style_border_color(s_notification_card,lv_color_hex(0xE11D48),0);lv_obj_set_style_radius(s_notification_card,10,0);
   s_notification_title=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_title,8,8);
   s_notification_body=lv_label_create(s_notification_card);lv_obj_set_pos(s_notification_body,8,34);
-  lv_obj_set_width(s_notification_body,236);
+  lv_obj_set_width(s_notification_body,196);
  }
  char heading[96];snprintf(heading,sizeof(heading),"%s  •  %s",app&&app[0]?app:"NOTIFICATION",title&&title[0]?title:"New alert");
  lv_label_set_text(s_notification_title,heading);
