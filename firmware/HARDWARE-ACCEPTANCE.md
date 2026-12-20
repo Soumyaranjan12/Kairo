@@ -60,9 +60,9 @@ Operator/date/unit serial: record locally; do not publish device identifiers.
 
 ## 6. Runtime, storage and OTA
 
-- [ ] Confirm SPIFFS mounts and bundled app list is correct.
-- [ ] Run sample Lua app; test CPU/memory limits and invalid app IDs.
-- [ ] Test repeated app launches and busy response.
+- [ ] Confirm SPIFFS mounts at `/apps` and the app list reports only directories containing `main.wasm`.
+- [ ] Run a known-good WASM sample app; test the 512 KiB file limit, app-ID validation, instantiation failures, traps and repeated launches. Note: the current `apps/examples/hello/main.cpp` is source only and must be compiled to `main.wasm` before it can run.
+- [ ] Test BLE app launch, repeated app launches and the busy response; verify the app task exits cleanly.
 - [ ] Verify OTA remains disabled on development builds.
 - [ ] Do not test signed OTA until Secure Boot V2, key management, image verification and rollback/recovery have been implemented and reviewed.
 
@@ -81,6 +81,6 @@ A release is not production-ready until every applicable item is PASS, all BLOCK
 | Buttons / power | BLOCKED | |
 | BLE / portal | BLOCKED | |
 | Wi-Fi | BLOCKED | |
-| Lua / SPIFFS | BLOCKED | |
+| WAMR / SPIFFS | BLOCKED | |
 | ANCS | BLOCKED | |
 | Secure boot / OTA | BLOCKED | |
