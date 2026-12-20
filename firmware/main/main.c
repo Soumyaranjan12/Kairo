@@ -29,6 +29,7 @@ void app_main(void)
     tzset();
     ESP_LOGI(TAG, "Kairo %s | Cheeko Gotchi v1.2 | ESP-IDF %s",
              KAIRO_VERSION, esp_get_idf_version());
+    ESP_LOGI(TAG, "Reset reason=%d", (int)esp_reset_reason());
     ESP_LOGI(TAG, "ESP32-S3 cores=%d rev=%d free_heap=%" PRIu32,
              chip.cores, chip.revision, esp_get_free_heap_size());
 
