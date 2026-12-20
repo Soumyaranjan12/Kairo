@@ -5,8 +5,8 @@
 ## Repository
 
 - `portal/` — Svelte 5 + Vite device portal, BLE management client and browser USB firmware flasher.
-- `firmware/` — ESP-IDF 5.5.2 ESP32-S3 firmware, drivers, Lua runtime and bundled apps.
-- `apps/` — sample Kairo apps.
+- `firmware/` — ESP-IDF 5.5.2 ESP32-S3 firmware, board drivers and WAMR WebAssembly runtime.
+- `apps/` — C/C++ source apps compiled to WebAssembly.
 - `catalog/` — portal catalog metadata.
 - `docs/` — architecture, device protocol, security notes and acceptance criteria.
 
@@ -24,9 +24,9 @@ The portal verifies the ESP32-S3 ROM bootloader identity and reads SPI flash cap
 
 A browser showing “serial port opened” proves only that the browser opened a port; it does not prove a successful ESP32 ROM handshake or a completed flash.
 
-## Firmware status and safety
+## App model\n\nKairo apps are authored in C/C++ and compiled to WebAssembly. Lua is not part of the target app architecture. The initial WAMR execution layer accepts `main.wasm` under `/apps/<app-id>/`; the stable hardware-import SDK, app package signing, install/update transactions and per-app fuel accounting are still being completed.\n\n## Firmware status and safety
 
-The firmware build includes device bring-up paths for display, touch, motion, audio, BLE management, a bounded Lua runtime and a bundled app filesystem. CI validates the partition map and development safety invariants. Physical peripheral acceptance remains pending.
+The firmware build includes device bring-up paths for display, touch, motion, audio, BLE management, the WAMR WebAssembly runtime and an optional app filesystem. CI validates the partition map and development safety invariants. Physical peripheral acceptance remains pending.
 
 **This is not yet a production-certified firmware release.** Display orientation/colors, touch calibration, audio, buttons, power, Wi-Fi, BLE interoperability and normal boot after flashing still require physical acceptance testing.
 
