@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a flat, browser-hostable firmware bundle from ESP-IDF build output."""
+"""Create a flat, browser-hostable firmware bundle plus matching debug symbols."""
 from __future__ import annotations
 
 import hashlib
@@ -51,6 +51,20 @@ def main() -> None:
     (OUT / "flasher_args.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     (OUT / "SHA256SUMS.txt").write_text("\n".join(hashes) + "\n", encoding="utf-8")
 
+    # The ELF is for symbolication only. It is deliberately excluded from
+    # flasher_args.json and SHA256SUMS.txt so no flashing tool can write it.
+    elf = BUILD / "kairo_firmware.elf"
+    if not elf.is_file():
+        raise SystemExit(f"Missing matching ELF debug symbols: {elf}")
+    shutil.copy2(elf, OUT / "kairo_firmware.elf")
+    elf_hash = hashlib.sha256(elf.read_bytes()).hexdigest()
+    (OUT / "DEBUG_SYMBOLS.txt").write_text(
+        "kairo_firmware.elf is the exact unstripped ELF from this firmware build.\n"
+        f"SHA256: {elf_hash}\n"
+        "Use it with xtensa-esp32s3-elf-addr2line; do not flash this file.\n",
+        encoding="utf-8",
+    )
+
     archive = OUT / "kairo-esp32s3-firmware.zip"
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for item in sorted(OUT.iterdir()):
@@ -59,6 +73,7 @@ def main() -> None:
 
     print(f"Created browser firmware bundle: {OUT}")
     print(f"Images: {len(normalized)}; flash size: {data['flash_settings']['flash_size']}")
+    print(f"Included matching ELF debug symbols: {elf.stat().st_size} bytes")
     print(f"ZIP: {archive} ({archive.stat().st_size} bytes)")
 
 
