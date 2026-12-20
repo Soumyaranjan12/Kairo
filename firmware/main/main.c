@@ -1,4 +1,6 @@
 #include <inttypes.h>
+#include <stdlib.h>
+#include <time.h>
 #include "esp_chip_info.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -23,6 +25,8 @@ void app_main(void)
 {
     esp_chip_info_t chip;
     esp_chip_info(&chip);
+    setenv("TZ", "IST-5:30", 1);
+    tzset();
     ESP_LOGI(TAG, "Kairo %s | Cheeko Gotchi v1.2 | ESP-IDF %s",
              KAIRO_VERSION, esp_get_idf_version());
     ESP_LOGI(TAG, "ESP32-S3 cores=%d rev=%d free_heap=%" PRIu32,
@@ -62,7 +66,8 @@ void app_main(void)
     // BOOT is a calibration/service input only; GPIO3 remains the power key.
     kairo_buttons_state_t initial = {0};
     kairo_buttons_read(&initial);
-    if (initial.boot) {
+    if (initial.boot || (initial.volume_up && initial.volume_down)) {
+        ESP_LOGW(TAG, "Touch calibration requested (BOOT or both volume keys)");
         err = kairo_touch_calibrate();
         if (err != ESP_OK) ESP_LOGW(TAG, "Touch calibration: %s", esp_err_to_name(err));
     }
@@ -86,9 +91,17 @@ void app_main(void)
     TickType_t last = xTaskGetTickCount();
     unsigned power_hold_ticks = 0;
     unsigned log_divider = 0;
+    bool previous_volume_up = false;
+    bool previous_volume_down = false;
     for (;;) {
         kairo_buttons_state_t buttons = {0};
         kairo_buttons_read(&buttons);
+
+        // Volume keys browse the ten built-in animated watch faces.
+        if (buttons.volume_up && !previous_volume_up) (void)kairo_display_next_watchface(1);
+        if (buttons.volume_down && !previous_volume_down) (void)kairo_display_next_watchface(-1);
+        previous_volume_up = buttons.volume_up;
+        previous_volume_down = buttons.volume_down;
 
         // 60 x 50 ms = 3 seconds. Keep the vendor power-key semantics.
         if (buttons.power) {
