@@ -8,6 +8,7 @@
 #include "network/kairo_network.h"
 #include "driver/gpio.h"
 #include <string.h>
+#include <sys/time.h>
 #include "esp_log.h"
 #include "esp_check.h"
 #include "nimble/nimble_port.h"
@@ -26,7 +27,7 @@ static bool s_notify_enabled;
 static volatile bool s_app_busy;
 static volatile bool s_wifi_busy;
 static const char s_info[]="{\"protocol\":1,\"model\":\"Cheeko Gotchi\",\"hardware\":\"v1.2\",\"firmware\":\"0.5.0-wasm\"}";
-static const char s_status[]="{\"state\":\"bringup\",\"display\":\"JD9853-driver\",\"touch\":\"CST810-driver\",\"motion\":\"LIS2DH12-driver\",\"audio\":\"available-on-demand\"}";
+static const char s_status[]="{\"state\":\"bringup\",\"display\":\"JD9853-driver\",\"touch\":\"CST810-driver\",\"motion\":\"LIS2DH12-driver\",\"audio\":\"available-on-demand\",\"battery_available\":false,\"battery_percent\":null,\"battery_mv\":null}";
 static const ble_uuid128_t svc_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x01,0x00,0x4a,0x7d);
 static const ble_uuid128_t info_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x02,0x00,0x4a,0x7d);
 static const ble_uuid128_t status_uuid=BLE_UUID128_INIT(0x01,0x00,0x3a,0x4b,0x2f,0x6b,0x61,0x9c,0x5d,0x4a,0x2e,0x8b,0x03,0x00,0x4a,0x7d);
@@ -104,6 +105,14 @@ static int access_cb(uint16_t conn,uint16_t attr,struct ble_gatt_access_ctxt *ct
    if(payload)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
    if(kairo_network_status_json(response,sizeof(response))!=ESP_OK)snprintf(response,sizeof(response),"{\"wifi\":\"unknown\"}");
    out=response;break;
+  case 8:{
+   if(payload!=4)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+   uint32_t epoch=(uint32_t)frame[6]|((uint32_t)frame[7]<<8)|((uint32_t)frame[8]<<16)|((uint32_t)frame[9]<<24);
+   if(epoch<1704067200U||epoch>4102444800U)return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+   struct timeval tv={.tv_sec=(time_t)epoch,.tv_usec=0};
+   if(settimeofday(&tv,NULL)!=0)return BLE_ATT_ERR_UNLIKELY;
+   out="{\"ok\":true,\"op\":\"time_sync\"}";break;
+  }
   default:return BLE_ATT_ERR_UNLIKELY;
  }
  int rc=notify_response(conn,frame[1],req,out);
