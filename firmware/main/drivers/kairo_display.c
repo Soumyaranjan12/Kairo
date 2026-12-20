@@ -100,6 +100,7 @@ static void watchface_timer_cb(lv_timer_t *timer) {
 static void create_home(void){
  lv_obj_t *scr=lv_screen_active();
  lv_obj_clean(scr);
+ lv_obj_add_flag(scr,LV_OBJ_FLAG_CLICKABLE);
  lv_obj_set_style_pad_all(scr,0,0);
  lv_obj_t *top=lv_obj_create(scr);lv_obj_remove_style_all(top);
  lv_obj_set_size(top,UI_W,4);lv_obj_set_pos(top,0,0);
