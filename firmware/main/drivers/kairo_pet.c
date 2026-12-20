@@ -41,6 +41,7 @@ static void pet_touch_cb(lv_event_t *event)
 {
     kairo_pet_t *pet = lv_event_get_user_data(event);
     if (!pet) return;
+    lv_event_stop_bubbling(event);
     pet->happy_ticks = 35;
     if (pet->mood) {
         lv_label_set_text(pet->mood, "YAY!");
@@ -74,10 +75,12 @@ static void pet_tick_cb(lv_timer_t *timer)
 
     if (pet->happy_ticks > 0) {
         lv_obj_set_size(pet->mouth, 16, 6);
+        lv_obj_set_x(pet->mouth, 31);
         lv_obj_set_style_bg_color(pet->mouth, lv_color_hex(0xA83D46), 0);
         if (pet->mood) lv_obj_clear_flag(pet->mood, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_set_size(pet->mouth, 9, 4);
+        lv_obj_set_x(pet->mouth, 34);
         lv_obj_set_style_bg_color(pet->mouth, lv_color_hex(0x593C35), 0);
         if (pet->mood) lv_obj_add_flag(pet->mood, LV_OBJ_FLAG_HIDDEN);
     }
@@ -105,13 +108,13 @@ void kairo_pet_create(lv_obj_t *parent)
     s_pet.head = shape(s_pet.root, 8, 5, 78, 70, 0xF3B45F, LV_RADIUS_CIRCLE);
 
     /* Small inner ears, eyes, cheeks and mouth form the pet's face. */
-    shape(s_pet.root, 18, 7, 13, 17, 0xF49AA8, LV_RADIUS_CIRCLE);
-    shape(s_pet.root, 63, 7, 13, 17, 0xF49AA8, LV_RADIUS_CIRCLE);
-    s_pet.left_eye = shape(s_pet.root, 29, 34, 7, 10, 0x352B2A, LV_RADIUS_CIRCLE);
-    s_pet.right_eye = shape(s_pet.root, 58, 34, 7, 10, 0x352B2A, LV_RADIUS_CIRCLE);
-    s_pet.left_cheek = shape(s_pet.root, 17, 48, 12, 7, 0xE98C91, LV_RADIUS_CIRCLE);
-    s_pet.right_cheek = shape(s_pet.root, 65, 48, 12, 7, 0xE98C91, LV_RADIUS_CIRCLE);
-    s_pet.mouth = shape(s_pet.root, 43, 51, 9, 4, 0x593C35, LV_RADIUS_CIRCLE);
+    shape(s_pet.left_ear, 6, 5, 12, 17, 0xF49AA8, LV_RADIUS_CIRCLE);
+    shape(s_pet.right_ear, 6, 5, 12, 17, 0xF49AA8, LV_RADIUS_CIRCLE);
+    s_pet.left_eye = shape(s_pet.head, 21, 29, 7, 10, 0x352B2A, LV_RADIUS_CIRCLE);
+    s_pet.right_eye = shape(s_pet.head, 50, 29, 7, 10, 0x352B2A, LV_RADIUS_CIRCLE);
+    s_pet.left_cheek = shape(s_pet.head, 8, 43, 12, 7, 0xE98C91, LV_RADIUS_CIRCLE);
+    s_pet.right_cheek = shape(s_pet.head, 58, 43, 12, 7, 0xE98C91, LV_RADIUS_CIRCLE);
+    s_pet.mouth = shape(s_pet.head, 34, 47, 9, 4, 0x593C35, LV_RADIUS_CIRCLE);
 
     s_pet.mood = lv_label_create(s_pet.root);
     lv_label_set_text(s_pet.mood, "YAY!");
