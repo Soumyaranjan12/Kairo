@@ -29,7 +29,7 @@ type BluetoothApi = { requestDevice(options: {
 }): Promise<KairoDevice> };
 
 export type KairoInfo = { protocol?: number; model?: string; hardware?: string; firmware?: string };
-export type KairoStatus = { state?: string; display?: string; touch?: string; motion?: string; audio?: string };
+export type KairoStatus = { state?: string; display?: string; touch?: string; motion?: string; audio?: string; battery_available?: boolean; battery_percent?: number | null; battery_mv?: number | null };
 export type KairoAppList = { apps: string[] };
 
 export class KairoBleClient {
@@ -112,6 +112,14 @@ export class KairoBleClient {
   }
   async ping(): Promise<{ ok: boolean }> {
     return JSON.parse(await this.request(1, new Uint8Array())) as { ok: boolean };
+  }
+  async syncTime(epochSeconds: number): Promise<{ ok: boolean; op: string }> {
+    if (!Number.isSafeInteger(epochSeconds) || epochSeconds < 1704067200 || epochSeconds > 4102444800) {
+      throw new Error('Invalid clock value.');
+    }
+    const payload = new Uint8Array(4);
+    new DataView(payload.buffer).setUint32(0, epochSeconds, true);
+    return JSON.parse(await this.request(8, payload)) as { ok: boolean; op: string };
   }
 
   private async request(opcode: number, payload: Uint8Array): Promise<string> {

@@ -1,5 +1,5 @@
 dependencies:
   idf: ">=5.5"
-  espressif/lua: "==5.5.1"
+  espressif/wasm-micro-runtime: "==2.4.0~1"
   lvgl/lvgl: "~9.4.0"
   esp_lvgl_port: "~2.7.0"
