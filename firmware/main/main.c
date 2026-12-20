@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_idf_version.h"
+#include "esp_timer.h"
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -21,6 +22,12 @@
 
 static const char *TAG = "kairo";
 
+static void boot_checkpoint(const char *stage)
+{
+    ESP_LOGI(TAG, "BOOT CHECKPOINT t=%" PRId64 " us stage=%s heap=%" PRIu32,
+             esp_timer_get_time(), stage, esp_get_free_heap_size());
+}
+
 void app_main(void)
 {
     esp_chip_info_t chip;
@@ -29,9 +36,10 @@ void app_main(void)
     tzset();
     ESP_LOGI(TAG, "Kairo %s | Cheeko Gotchi v1.2 | ESP-IDF %s",
              KAIRO_VERSION, esp_get_idf_version());
-    ESP_LOGI(TAG, "ESP32-S3 cores=%d rev=%d free_heap=%" PRIu32,
-             chip.cores, chip.revision, esp_get_free_heap_size());
+    ESP_LOGI(TAG, "ESP32-S3 cores=%d rev=%d free_heap=%" PRIu32 " reset_reason=%d",
+             chip.cores, chip.revision, esp_get_free_heap_size(), (int)esp_reset_reason());
 
+    boot_checkpoint("nvs.begin");
     // Preserve provisioned credentials and device state. Never auto-erase NVS.
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) {
@@ -39,54 +47,79 @@ void app_main(void)
                  esp_err_to_name(err));
         return;
     }
+    boot_checkpoint("nvs.done");
 
+    boot_checkpoint("board.begin");
     err = kairo_board_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Board safety/I2C init failed: %s", esp_err_to_name(err));
         return;
     }
+    boot_checkpoint("board.done");
 
+    boot_checkpoint("display.begin");
     err = kairo_display_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Display init failed: %s", esp_err_to_name(err));
     } else {
         (void)kairo_display_set_status("KAIRO STARTING");
     }
+    boot_checkpoint("display.done");
 
+    boot_checkpoint("buttons.begin");
     err = kairo_buttons_init();
     if (err != ESP_OK) ESP_LOGW(TAG, "Buttons init: %s", esp_err_to_name(err));
+    boot_checkpoint("buttons.done");
 
+    boot_checkpoint("touch.begin");
     err = kairo_touch_init();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "Touch init: %s", esp_err_to_name(err));
-    } else if (kairo_display_attach_touch() != ESP_OK) {
-        ESP_LOGW(TAG, "Touch UI attachment failed");
+    } else {
+        boot_checkpoint("touch.attach.begin");
+        if (kairo_display_attach_touch() != ESP_OK) {
+            ESP_LOGW(TAG, "Touch UI attachment failed");
+        }
+        boot_checkpoint("touch.attach.done");
     }
+    boot_checkpoint("touch.done");
 
     // BOOT is a calibration/service input only; GPIO3 remains the power key.
+    boot_checkpoint("buttons.initial_read.begin");
     kairo_buttons_state_t initial = {0};
     kairo_buttons_read(&initial);
+    boot_checkpoint("buttons.initial_read.done");
     if (initial.boot || (initial.volume_up && initial.volume_down)) {
         ESP_LOGW(TAG, "Touch calibration requested (BOOT or both volume keys)");
+        boot_checkpoint("touch.calibration.begin");
         err = kairo_touch_calibrate();
         if (err != ESP_OK) ESP_LOGW(TAG, "Touch calibration: %s", esp_err_to_name(err));
+        boot_checkpoint("touch.calibration.done");
     }
 
+    boot_checkpoint("accelerometer.begin");
     err = kairo_accel_init();
     if (err != ESP_OK) ESP_LOGW(TAG, "Accelerometer init: %s", esp_err_to_name(err));
+    boot_checkpoint("accelerometer.done");
 
     // The app runtime and app volume are optional: neither may prevent the OS booting.
+    boot_checkpoint("runtime.begin");
     err = kairo_runtime_init();
     if (err != ESP_OK) ESP_LOGW(TAG, "WASM runtime unavailable: %s", esp_err_to_name(err));
+    boot_checkpoint("runtime.done");
 
     (void)kairo_display_set_status("KAIRO READY");
     ESP_LOGI(TAG, "Core system ready; GPIO3 long-press shuts down; GPIO2 latch held low");
 
     // Radios are brought up after the local UI is ready. Their failures are non-fatal.
+    boot_checkpoint("network.begin");
     err = kairo_network_init();
     if (err != ESP_OK) ESP_LOGW(TAG, "Wi-Fi service: %s", esp_err_to_name(err));
+    boot_checkpoint("network.done");
+    boot_checkpoint("ble.begin");
     err = kairo_ble_init();
     if (err != ESP_OK) ESP_LOGW(TAG, "BLE service: %s", esp_err_to_name(err));
+    boot_checkpoint("ble.done");
 
     TickType_t last = xTaskGetTickCount();
     unsigned power_hold_ticks = 0;
@@ -97,13 +130,11 @@ void app_main(void)
         kairo_buttons_state_t buttons = {0};
         kairo_buttons_read(&buttons);
 
-        // Volume keys browse the ten built-in animated watch faces.
         if (buttons.volume_up && !previous_volume_up) (void)kairo_display_next_watchface(1);
         if (buttons.volume_down && !previous_volume_down) (void)kairo_display_next_watchface(-1);
         previous_volume_up = buttons.volume_up;
         previous_volume_down = buttons.volume_down;
 
-        // 60 x 50 ms = 3 seconds. Keep the vendor power-key semantics.
         if (buttons.power) {
             if (power_hold_ticks < 60) power_hold_ticks++;
         } else {
