@@ -29,6 +29,22 @@ static esp_lcd_panel_handle_t s_panel;
 static lv_display_t *s_disp;
 static lv_obj_t *s_status_label,*s_cal_dot,*s_cal_label,*s_notification_card,*s_notification_title,*s_notification_body;
 static lv_indev_t *s_touch_indev;
+static lv_obj_t *s_clock_label, *s_date_label, *s_battery_label, *s_face_label, *s_motion_dot;
+static uint8_t s_face_index;
+static uint32_t s_animation_tick;
+typedef struct { uint32_t background, foreground, accent; const char *name; } watchface_theme_t;
+static const watchface_theme_t s_faces[10] = {
+ {0x080B16,0xF8FAFC,0x38BDF8,"NEBULA"},
+ {0x100A0A,0xFFF1F2,0xFB7185,"EMBER"},
+ {0x07130F,0xECFDF5,0x34D399,"MATRIX"},
+ {0x111019,0xF5F3FF,0xA78BFA,"ORBIT"},
+ {0x151108,0xFFFBEB,0xFBBF24,"SOLAR"},
+ {0x07121A,0xE0F2FE,0x22D3EE,"TIDAL"},
+ {0x160D18,0xFCE7F3,0xF472B6,"PULSE"},
+ {0x111111,0xFFFFFF,0xA3E635,"MONO"},
+ {0x0D1020,0xE0E7FF,0x818CF8,"AURORA"},
+ {0x17100B,0xFEF3C7,0xFB923C,"VINTAGE"}
+};
 static const jd9853_lcd_init_cmd_t s_init[] = {
  {0xDF,(uint8_t[]){0x98,0x53},2,0},{0xDE,(uint8_t[]){0x00},1,0},{0xB2,(uint8_t[]){0x25},1,0},
  {0xB7,(uint8_t[]){0x00,0x29,0x00,0x51},4,0},{0xBB,(uint8_t[]){0x4F,0x1A,0x55,0x73,0x63,0xF0},6,0},
@@ -43,26 +59,67 @@ static const jd9853_lcd_init_cmd_t s_init[] = {
  {0x3A,(uint8_t[]){0x05},1,0},{0x2A,(uint8_t[]){0x00,0x00,0x00,0xEF},4,0},
  {0x2B,(uint8_t[]){0x00,0x00,0x01,0x27},4,0},{0x11,NULL,0,120},{0x29,NULL,0,10}
 };
+static void apply_watchface_theme(void) {
+ const watchface_theme_t *f=&s_faces[s_face_index%10];
+ lv_obj_t *scr=lv_screen_active();
+ lv_obj_set_style_bg_color(scr,lv_color_hex(f->background),0);
+ lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
+ if(s_clock_label)lv_obj_set_style_text_color(s_clock_label,lv_color_hex(f->foreground),0);
+ if(s_date_label)lv_obj_set_style_text_color(s_date_label,lv_color_hex(f->foreground),0);
+ if(s_battery_label)lv_obj_set_style_text_color(s_battery_label,lv_color_hex(f->accent),0);
+ if(s_face_label){lv_label_set_text_fmt(s_face_label,"%02u / 10   %s",s_face_index+1,f->name);lv_obj_set_style_text_color(s_face_label,lv_color_hex(f->accent),0);}
+ if(s_motion_dot)lv_obj_set_style_bg_color(s_motion_dot,lv_color_hex(f->accent),0);
+}
+static void watchface_click_cb(lv_event_t *event) {
+ (void)event;s_face_index=(uint8_t)((s_face_index+1U)%10U);apply_watchface_theme();
+}
+static void watchface_timer_cb(lv_timer_t *timer) {
+ (void)timer;
+ if(!s_clock_label)return;
+ time_t now=time(NULL);struct tm tm_now;
+ if(now>1704067200 && localtime_r(&now,&tm_now)) {
+  char clock_text[16],date_text[32];
+  strftime(clock_text,sizeof(clock_text),"%H:%M:%S",&tm_now);
+  strftime(date_text,sizeof(date_text),"%a, %d %b %Y",&tm_now);
+  lv_label_set_text(s_clock_label,clock_text);lv_label_set_text(s_date_label,date_text);
+ } else {
+  lv_label_set_text(s_clock_label,"--:--:--");lv_label_set_text(s_date_label,"SYNC TIME FROM PORTAL");
+ }
+ s_animation_tick++;
+ if(s_motion_dot){
+  int x=12+(int)((s_animation_tick*3U)%270U);
+  int y=198+(int)((s_face_index%3U)*5U);
+  lv_obj_set_pos(s_motion_dot,x,y);
+  if((s_animation_tick%8U)==0U) {
+   const watchface_theme_t *f=&s_faces[s_face_index%10];
+   lv_obj_set_style_bg_color(s_motion_dot,lv_color_hex((s_animation_tick%16U)?f->accent:f->foreground),0);
+  }
+ }
+}
 static void create_home(void){
  lv_obj_t *scr=lv_screen_active();
- lv_obj_set_style_bg_color(scr,lv_color_hex(0x09090D),0);
- lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,0);
- lv_obj_t *accent=lv_obj_create(scr);lv_obj_remove_style_all(accent);
- lv_obj_set_size(accent,UI_W,5);lv_obj_set_pos(accent,0,0);
- lv_obj_set_style_bg_color(accent,lv_color_hex(0xE11D48),0);lv_obj_set_style_bg_opa(accent,LV_OPA_COVER,0);
- lv_obj_t *title=lv_label_create(scr);lv_label_set_text(title,"KAIRO");
- lv_obj_set_pos(title,20,22);lv_obj_set_style_text_color(title,lv_color_hex(0xFFFFFF),0);
- lv_obj_t *subtitle=lv_label_create(scr);lv_label_set_text(subtitle,"CHEEKO GOTCHI  /  V1.2");
- lv_obj_set_pos(subtitle,22,58);lv_obj_set_style_text_color(subtitle,lv_color_hex(0xA1A1AA),0);
- lv_obj_t *card=lv_obj_create(scr);lv_obj_set_size(card,250,96);lv_obj_set_pos(card,23,88);
- lv_obj_set_style_bg_color(card,lv_color_hex(0x17171F),0);lv_obj_set_style_bg_opa(card,LV_OPA_COVER,0);
- lv_obj_set_style_border_color(card,lv_color_hex(0x30303B),0);lv_obj_set_style_radius(card,12,0);
- lv_obj_t *cap=lv_label_create(card);lv_label_set_text(cap,"SYSTEM STATUS");lv_obj_set_pos(cap,12,10);
- lv_obj_set_style_text_color(cap,lv_color_hex(0xE11D48),0);
- s_status_label=lv_label_create(card);lv_label_set_text(s_status_label,"STARTING FIRMWARE");
- lv_obj_set_pos(s_status_label,12,40);lv_obj_set_style_text_color(s_status_label,lv_color_hex(0xF4F4F5),0);
- lv_obj_t *foot=lv_label_create(scr);lv_label_set_text(foot,"HOLD BOOT AT STARTUP  /  TOUCH CALIBRATION");
- lv_obj_set_pos(foot,12,UI_H-28);lv_obj_set_style_text_color(foot,lv_color_hex(0x71717A),0);
+ lv_obj_clean(scr);
+ lv_obj_set_style_pad_all(scr,0,0);
+ lv_obj_t *top=lv_obj_create(scr);lv_obj_remove_style_all(top);
+ lv_obj_set_size(top,UI_W,4);lv_obj_set_pos(top,0,0);
+ lv_obj_set_style_bg_color(top,lv_color_hex(0xE11D48),0);lv_obj_set_style_bg_opa(top,LV_OPA_COVER,0);
+ lv_obj_t *brand=lv_label_create(scr);lv_label_set_text(brand,"KAIRO");
+ lv_obj_set_pos(brand,18,14);lv_obj_set_style_text_color(brand,lv_color_hex(0xA1A1AA),0);
+ s_face_label=lv_label_create(scr);lv_obj_set_pos(s_face_label,UI_W-112,14);
+ s_clock_label=lv_label_create(scr);lv_label_set_text(s_clock_label,"--:--:--");
+ lv_obj_set_pos(s_clock_label,18,66);
+ s_date_label=lv_label_create(scr);lv_label_set_text(s_date_label,"SYNC TIME FROM PORTAL");
+ lv_obj_set_pos(s_date_label,20,116);
+ s_battery_label=lv_label_create(scr);lv_label_set_text(s_battery_label,"BATTERY  --%  |  NOT REPORTED");
+ lv_obj_set_pos(s_battery_label,20,164);
+ s_motion_dot=lv_obj_create(scr);lv_obj_remove_style_all(s_motion_dot);
+ lv_obj_set_size(s_motion_dot,10,10);lv_obj_set_style_radius(s_motion_dot,5,0);
+ lv_obj_set_style_bg_opa(s_motion_dot,LV_OPA_COVER,0);lv_obj_set_pos(s_motion_dot,12,198);
+ lv_obj_t *hint=lv_label_create(scr);lv_label_set_text(hint,"TAP OR VOL +/- TO CHANGE FACE");
+ lv_obj_set_pos(hint,18,UI_H-24);lv_obj_set_style_text_color(hint,lv_color_hex(0x71717A),0);
+ lv_obj_add_event_cb(scr,watchface_click_cb,LV_EVENT_CLICKED,NULL);
+ apply_watchface_theme();
+ lv_timer_create(watchface_timer_cb,250,NULL);
 }
 static void touch_read_cb(lv_indev_t *indev,lv_indev_data_t *data){
  (void)indev;int x=0,y=0;
