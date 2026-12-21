@@ -219,7 +219,7 @@ export class CgotchiUsbClient {
   }
 
   async install(appId: string, bytes: Uint8Array, expectedSha256: string, onProgress: (percent: number) => void): Promise<void> {
-    const digest = hex(await crypto.subtle.digest('SHA-256', bytes));
+    const digest = hex(await crypto.subtle.digest('SHA-256', bytes.slice().buffer as ArrayBuffer));
     if (digest.toLowerCase() !== expectedSha256.toLowerCase()) throw new Error('Downloaded app bundle failed SHA-256 verification. Installation was blocked.');
     const id = this.allocateRequestId();
     await this.send(id, 'APP_INSTALL_BEGIN', `${appId} ${bytes.length} ${digest}`);
