@@ -73,7 +73,7 @@ export async function validateAppCatalog() {
     if (!fileInfo.isFile() || bytes.length !== app.sizeBytes) {
       throw new Error(`Bundle size mismatch for ${app.id}: expected ${app.sizeBytes}, got ${bytes.length}.`);
     }
-    if (bytes.subarray(0, 8).toString('binary') !== 'MPXBNDL\\0') {
+    if (bytes.subarray(0, 7).toString('ascii') !== 'MPXBNDL' || bytes[7] !== 0) {
       throw new Error(`Bundle for ${app.id} does not have the MicroPixel MPXBNDL signature.`);
     }
     const digest = createHash('sha256').update(bytes).digest('hex');
