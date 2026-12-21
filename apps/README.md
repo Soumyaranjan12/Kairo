@@ -1,22 +1,17 @@
-# Kairo WASM apps
+# Kairo apps
 
-Kairo apps are authored in **C or C++** and compiled to WebAssembly. Lua is not an app runtime.
+Kairo distributes device applications as versioned Cgotchi app bundles. Each app lives under `apps/<app-id>/`, with an `app.json` manifest, documentation, and release artifacts under `releases/<version>/`.
 
-## Minimal C++ app
+## Current release
 
-See `examples/hello/main.cpp`. It exports `main` and uses the WASI C library.
+- `com.freebuff.buffgotchi` — Buffgotchi `1.0.0` (prebuilt, tested app bundle).
 
-Compile with a WASI SDK:
+See the app's own README and manifest for its artifact path, compatibility metadata, and SHA-256. The portal catalog is maintained in `catalog/apps.json`.
 
-```bash
-clang++ --target=wasm32-wasi --sysroot="$WASI_SDK_PATH/share/wasi-sysroot" -O2 -Wl,--strip-all examples/hello/main.cpp -o main.wasm
-```
+## Development policy
 
-Package the resulting module as:
-
-```text
-<app-id>/
-  main.wasm
-```
-
-Install it under `/apps/<app-id>/main.wasm` on the device. The firmware currently supports a basic WAMR/WASI execution path with bounded file size, stack and runtime heap. The stable Kairo hardware-import SDK, app signing, package manifest validation, installation/update transactions and per-app fuel accounting are still in development; do not assume arbitrary hardware APIs are available yet.
+- Keep each app isolated in its own directory.
+- Preserve released binaries; publish new versions into new versioned directories.
+- Record artifact size and SHA-256 in the app manifest and catalog.
+- Use the official Cgotchi toolchain and installation protocol. Do not treat an app bundle as firmware or flash it with ESP-IDF/esptool.
+- Do not claim source availability when only a compiled bundle has been supplied.
