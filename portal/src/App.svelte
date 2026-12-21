@@ -1,7 +1,7 @@
 <script lang="ts">
-  import FirmwareFlasher from './FirmwareFlasher.svelte';
+  import CgotchiAppStore from './CgotchiAppStore.svelte';
   import { KairoBleClient, type KairoInfo, type KairoStatus } from './kairoBle';
-  type Page = 'overview' | 'apps' | 'firmware' | 'device';
+  type Page = 'overview' | 'apps' | 'device';
   let page = $state<Page>('overview');
   let kairo = $state<KairoBleClient | null>(null);
   let deviceInfo = $state<KairoInfo | null>(null);
@@ -13,12 +13,11 @@
   let connecting = $state(false);
   let notice = $state('');
   let error = $state(false);
-  let search = $state('');
   let settings = $state(false);
   let compact = $state(false);
   const bluetoothSupported = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
-  const titles: Record<Page,string> = { overview:'Overview', apps:'App store', firmware:'Firmware center', device:'My device' };
-  const nav: {id:Page;label:string;icon:string}[] = [{id:'overview',label:'Overview',icon:'⌂'},{id:'apps',label:'App store',icon:'▦'},{id:'firmware',label:'Firmware',icon:'↥'},{id:'device',label:'My device',icon:'◉'}];
+  const titles: Record<Page,string> = { overview:'Overview', apps:'App store', device:'My device' };
+  const nav: {id:Page;label:string;icon:string}[] = [{id:'overview',label:'Overview',icon:'⌂'},{id:'apps',label:'App store',icon:'▦'},{id:'device',label:'My device',icon:'◉'}];
   function announce(value:string, isError=false) { notice=value; error=isError; }
   function go(value:Page) { page=value; notice=''; }
   async function connectDevice() {
@@ -47,23 +46,19 @@
     catch(e){announce(e instanceof Error?e.message:'Could not launch app.',true);}
     finally{appBusy=false;}
   }
-  function connectUsbDevice() {
-    go('firmware');
-    announce('Firmware Center is where USB identification and flashing happen. Select the ESP32-S3 port, identify the ROM bootloader, then choose the Kairo firmware bundle.');
-  }
 </script>
 <svelte:head><title>Kairo — Your companion, connected</title><meta name="description" content="The control center for your Kairo-powered Cheeko Gotchi." /></svelte:head>
 <div class="shell" class:compact>
   <aside class="sidebar">
     <a class="brand" href="#overview" onclick={(e)=>{e.preventDefault();go('overview')}}><span class="mark"><i></i><i></i><i></i></span><span class="brand-name">kairo<small>COMPANION OS</small></span></a>
     <div class="side-label">WORKSPACE</div>
-    <nav aria-label="Main navigation">{#each nav as item}<button class:active={page===item.id} class="nav-link" onclick={()=>go(item.id)}><span class="nav-icon">{item.icon}</span>{item.label}{#if item.id==='apps'}<small>0</small>{/if}</button>{/each}</nav>
+    <nav aria-label="Main navigation">{#each nav as item}<button class:active={page===item.id} class="nav-link" onclick={()=>go(item.id)}><span class="nav-icon">{item.icon}</span>{item.label}</button>{/each}</nav>
     <div class="spacer"></div>
     <div class="device-mini"><span class="avatar">k</span><span class="device-name"><b>{connected?(kairo?.name||'Cgotchi'):'Cheeko Gotchi'}</b><small><i class:online={connected}></i>{connected?'CONNECTED':'NOT CONNECTED'}</small></span><button onclick={()=>go('device')} aria-label="Device details">···</button></div>
     <button class="settings-link" onclick={()=>settings=true}>⚙　Settings</button><div class="side-foot">KAIRO PORTAL <span>0.2.0</span></div>
   </aside>
   <main>
-    <header><div class="crumb">WORKSPACE <b>/</b> {titles[page]}</div><div class="top-actions"><span class="connection"><i class:online={connected}></i>{connected?'Bluetooth connected':'No device connected'}</span>{#if connected}<button class="btn outline" onclick={disconnectDevice}>Disconnect BLE</button>{:else}<button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'＋ Connect BLE'}</button>{/if}<button class="btn outline" onclick={connectUsbDevice}>USB firmware flasher</button><button class="profile" onclick={()=>settings=true}>K</button></div></header>
+    <header><div class="crumb">WORKSPACE <b>/</b> {titles[page]}</div><div class="top-actions"><span class="connection"><i class:online={connected}></i>{connected?'Bluetooth connected':'No device connected'}</span>{#if connected}<button class="btn outline" onclick={disconnectDevice}>Disconnect BLE</button>{:else}<button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'＋ Connect BLE'}</button>{/if}<button class="btn outline" onclick={()=>go('apps')}>Install apps over USB</button><button class="profile" onclick={()=>settings=true}>K</button></div></header>
     {#if notice}<div class:bad={error} class="notice"><span>{error?'!':'i'}</span>{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
     {#if page==='overview'}
       <section class="welcome"><div><div class="eyebrow">YOUR PERSONAL DEVICE HUB</div><h1>Welcome to <em>Kairo.</em></h1><p>Everything your Cheeko Gotchi needs, in one place.</p></div><span class="date-chip">✳　YOUR COMPANION, AT A GLANCE</span></section>
@@ -74,24 +69,12 @@
       <section class="section-head"><div><div class="eyebrow">AT A GLANCE</div><h2>Your device</h2></div><button class="link" onclick={()=>go('device')}>Device details →</button></section>
       <section class="metrics"><article><div class="metric-top"><span class="metric-icon rose">◉</span><small>{connected?'ONLINE':'OFFLINE'}</small></div><label>CONNECTION</label><strong>{connected?'Connected':'Not connected'}</strong><p>{connected?(kairo?.name||'Bluetooth device'):'Connect your companion to begin'}</p></article><article><div class="metric-top"><span class="metric-icon violet">▦</span><small>CATALOG</small></div><label>INSTALLED APPS</label><strong>—</strong><p>Inventory appears when device protocol is ready</p></article><article><div class="metric-top"><span class="metric-icon amber">↥</span><small>SYSTEM</small></div><label>FIRMWARE VERSION</label><strong>—</strong><p>Connect a device to read its version</p></article></section>
       <section class="section-head"><div><div class="eyebrow">MAKE IT YOURS</div><h2>Explore Kairo</h2></div></section>
-      <section class="features"><button onclick={()=>go('apps')}><span class="feature-icon rose">▦</span><b>Discover apps</b><small>Find new ways to play, learn and create.</small><i>↗</i></button><button onclick={()=>go('firmware')}><span class="feature-icon amber">↥</span><b>Firmware updates</b><small>Explore compatible system releases.</small><i>↗</i></button><button onclick={()=>go('device')}><span class="feature-icon violet">⌘</span><b>Device settings</b><small>Check connection and device capabilities.</small><i>↗</i></button></section>
+      <section class="features"><button onclick={()=>go('apps')}><span class="feature-icon rose">▦</span><b>Discover apps</b><small>Find new ways to play, learn and create.</small><i>↗</i></button><button onclick={()=>go('apps')}><span class="feature-icon amber">↥</span><b>Install apps</b><small>Send apps directly to your Cgotchi over USB.</small><i>↗</i></button><button onclick={()=>go('device')}><span class="feature-icon violet">⌘</span><b>Device settings</b><small>Check connection and device capabilities.</small><i>↗</i></button></section>
     {:else if page==='apps'}
-      <section class="page-intro"><div class="eyebrow">THE KAIRO COLLECTION</div><h1>Find your <em>next favorite.</em></h1><p>A growing collection of experiences made for your Cheeko Gotchi.</p></section>
-      <section class="toolbar"><div class="search"><span>⌕</span><input bind:value={search} placeholder="Search apps…" aria-label="Search apps"/></div></section>
-      {#if connected}
-        {#if installedApps.filter((id)=>id.toLowerCase().includes(search.toLowerCase())).length}
-          <section class="installed-apps">{#each installedApps.filter((id)=>id.toLowerCase().includes(search.toLowerCase())) as id}<article class="installed-app"><span class="app-glyph">✳</span><div><b>{id}</b><small>Installed on your Cheeko Gotchi · Lua app</small></div><button class="btn primary" onclick={()=>{appId=id;void launchApp();}} disabled={appBusy}>Run app ↗</button></article>{/each}</section>
-        {:else}
-          <section class="empty"><div class="empty-icon">⌕</div><div class="eyebrow">APP INVENTORY</div><h2>No matching <em>apps.</em></h2><p>{installedApps.length?'Try a different search.':'Your device has not reported any installed apps yet.'}</p></section>
-        {/if}
-      {:else}
-        <section class="empty"><div class="empty-icon">✳</div><div class="eyebrow">CONNECT YOUR COMPANION</div><h2>Your apps live on <em>your device.</em></h2><p>Connect your Kairo over Bluetooth to load its installed app inventory and launch local experiences.</p><button class="btn primary" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect Kairo'}</button></section>
-      {/if}
-    {:else if page==='firmware'}
-      <FirmwareFlasher />
+      <CgotchiAppStore />
     {:else}
       <section class="page-intro"><div class="eyebrow">YOUR COMPANION</div><h1>Meet your <em>device.</em></h1><p>Connection, identity and hardware information for your Cheeko Gotchi.</p></section>
-      <section class="device-layout"><article class="device-card"><div class="device-card-head"><span class="eyebrow">DEVICE PROFILE</span><small class:good={connected}>{connected?'● CONNECTED':'● NOT CONNECTED'}</small></div><div class="device-drawing"><div class="device-ring"></div><div class="device-screen"><b>••</b><i>⌣</i></div></div><h2>{connected?(kairo?.name||'Cgotchi'):'Cheeko Gotchi'}</h2><p>Your Kairo companion</p>{#if connected}<button class="btn outline full" onclick={disconnectDevice}>Disconnect device</button>{:else}<button class="btn primary full" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect device'}</button>{/if}</article><article class="details"><div class="eyebrow">DEVICE INFORMATION</div><div class="detail"><span>Device name</span><b>{kairo?.name||'Cheeko Gotchi'}</b></div><div class="detail"><span>Connection</span><b>{connected?'Bluetooth LE':'—'}</b></div><div class="detail"><span>Battery</span><b>{deviceStatus?.battery_available ? (deviceStatus.battery_percent == null ? 'Reading unavailable' : deviceStatus.battery_percent + '%') : 'Not reported by firmware'}</b></div><div class="detail"><span>USB firmware</span><b>Manage in Firmware Center</b></div><div class="detail"><span>Device identifier</span><b>{kairo?.id?kairo.id.slice(0,12)+'…':'—'}</b></div><div class="detail"><span>Firmware version</span><b>{deviceInfo?.firmware||"Not available"}</b></div><div class="detail"><span>Hardware revision</span><b>{deviceInfo?.hardware||"Not available"}</b></div><div class="detail"><span>Device model</span><b>{deviceInfo?.model||"—"}</b></div><div class="detail"><span>Display</span><b>{deviceStatus?.display||"—"}</b></div><div class="detail"><span>Touch</span><b>{deviceStatus?.touch||"—"}</b></div><div class="detail"><span>Motion</span><b>{deviceStatus?.motion||"—"}</b></div><div class="detail"><span>Audio</span><b>{deviceStatus?.audio||"—"}</b></div><div class="protocol"><b>ⓘ</b><p>Encrypted Kairo GATT protocol connected. Metadata and app inventory are read directly from firmware.</p></div><div class="detail"><span>Installed apps</span><b>{installedApps.length}</b></div><div class="app-list">{#each installedApps as id}<span>{id}</span>{:else}<span>No apps reported by device</span>{/each}</div><div class="launch-app"><label for="app-id">Launch installed app</label><div><input id="app-id" bind:value={appId} placeholder="hello"/><button class="btn primary" onclick={launchApp} disabled={!connected||appBusy}>{appBusy?"Sending…":"Run app"}</button></div></div><button class="btn outline full" onclick={refreshDevice} disabled={!connected}>Refresh device data</button></article></section>
+      <section class="device-layout"><article class="device-card"><div class="device-card-head"><span class="eyebrow">DEVICE PROFILE</span><small class:good={connected}>{connected?'● CONNECTED':'● NOT CONNECTED'}</small></div><div class="device-drawing"><div class="device-ring"></div><div class="device-screen"><b>••</b><i>⌣</i></div></div><h2>{connected?(kairo?.name||'Cgotchi'):'Cheeko Gotchi'}</h2><p>Your Kairo companion</p>{#if connected}<button class="btn outline full" onclick={disconnectDevice}>Disconnect device</button>{:else}<button class="btn primary full" onclick={connectDevice} disabled={connecting}>{connecting?'Connecting…':'Connect device'}</button>{/if}</article><article class="details"><div class="eyebrow">DEVICE INFORMATION</div><div class="detail"><span>Device name</span><b>{kairo?.name||'Cheeko Gotchi'}</b></div><div class="detail"><span>Connection</span><b>{connected?'Bluetooth LE':'—'}</b></div><div class="detail"><span>Battery</span><b>{deviceStatus?.battery_available ? (deviceStatus.battery_percent == null ? 'Reading unavailable' : deviceStatus.battery_percent + '%') : 'Not reported by firmware'}</b></div><div class="detail"><span>App installation</span><b>Manage in App Store over USB</b></div><div class="detail"><span>Device identifier</span><b>{kairo?.id?kairo.id.slice(0,12)+'…':'—'}</b></div><div class="detail"><span>Firmware version</span><b>{deviceInfo?.firmware||"Not available"}</b></div><div class="detail"><span>Hardware revision</span><b>{deviceInfo?.hardware||"Not available"}</b></div><div class="detail"><span>Device model</span><b>{deviceInfo?.model||"—"}</b></div><div class="detail"><span>Display</span><b>{deviceStatus?.display||"—"}</b></div><div class="detail"><span>Touch</span><b>{deviceStatus?.touch||"—"}</b></div><div class="detail"><span>Motion</span><b>{deviceStatus?.motion||"—"}</b></div><div class="detail"><span>Audio</span><b>{deviceStatus?.audio||"—"}</b></div><div class="protocol"><b>ⓘ</b><p>Encrypted Kairo GATT protocol connected. Metadata and app inventory are read directly from firmware.</p></div><div class="detail"><span>Installed apps</span><b>{installedApps.length}</b></div><div class="app-list">{#each installedApps as id}<span>{id}</span>{:else}<span>No apps reported by device</span>{/each}</div><div class="launch-app"><label for="app-id">Launch installed app</label><div><input id="app-id" bind:value={appId} placeholder="hello"/><button class="btn primary" onclick={launchApp} disabled={!connected||appBusy}>{appBusy?"Sending…":"Run app"}</button></div></div><button class="btn outline full" onclick={refreshDevice} disabled={!connected}>Refresh device data</button></article></section>
     {/if}
     <footer>© 2026 KAIRO · A SAMOCHI PROJECT <span>MADE FOR YOUR LITTLE WORLD　✳</span></footer>
   </main>

@@ -1,44 +1,80 @@
 # Kairo
 
-**Kairo** is an independently developed firmware and companion portal for Cheeko Gotchi v1.2 / ESP32-S3R2.
+**Kairo is an app-first companion portal and app catalog for Cgotchi devices.** It distributes versioned MicroPixel app bundles and installs them directly to a connected device over USB from a desktop browser.
 
 ## Repository
 
-- `portal/` — Svelte 5 + Vite device portal, BLE management client and browser USB firmware flasher.
-- `firmware/` — ESP-IDF 5.5.2 ESP32-S3 firmware, board drivers and WAMR WebAssembly runtime.
-- `apps/` — C/C++ source apps compiled to WebAssembly.
-- `catalog/` — portal catalog metadata.
-- `docs/` — architecture, device protocol, security notes and acceptance criteria.
+- `portal/` — Svelte 5 + Vite app store and device portal.
+- `apps/` — versioned Cgotchi app packages, manifests, documentation and release bundles.
+- `catalog/` — app catalog metadata consumed by the portal.
+- `firmware/` — retained legacy Kairo firmware work; not part of the app installation flow and not currently under active development.
+- `docs/` — architecture, device protocol, app distribution and development notes.
 
 ## Live portal
 
 https://soumyaranjan12.github.io/Kairo/
 
-Use desktop Chrome or Edge over HTTPS for Web Serial flashing. Web Bluetooth also requires a supported Chromium browser. iOS Safari does not support the Web Serial workflow.
+Use desktop Chrome or Edge over HTTPS for Web Serial. The browser asks you to select the USB device; the portal then verifies the Cgotchi USB handshake before offering app installation. iOS Safari and Firefox do not support this Web Serial workflow.
 
-## USB firmware flashing
+## Install apps from the portal
 
-The portal downloads the latest firmware bundle from its own GitHub Pages deployment. It fetches the ESP-IDF `flasher_args.json` manifest and every referenced image automatically; no GitHub Actions login, manual ZIP extraction or ESP-IDF installation is required. A direct ZIP download and manual bundle override are also provided.
+1. Connect the Cgotchi using a USB-C data cable.
+2. Open **App store** and select **Connect Cgotchi over USB**.
+3. Choose the device's USB serial port in the browser prompt.
+4. Choose an app and select **Install & launch**.
 
-The portal verifies the ESP32-S3 ROM bootloader identity and reads SPI flash capacity before writing. The current physical Cheeko Gotchi v1.2 board was identified as ESP32-S3 revision v0.2 with 8 MiB embedded PSRAM and 16 MiB SPI flash. The firmware is configured for 16 MiB flash while retaining the proven conservative 8 MiB partition map; the remaining flash is intentionally unpartitioned. The portal blocks a bundle whose declared flash requirement exceeds the detected capacity.
+The portal downloads the catalogued bundle, verifies its byte size and SHA-256 digest, then transfers it using the Cgotchi USB app-control protocol. Installation and starting an app are separate device operations. This workflow installs an app package; it does not flash ESP32 firmware.
 
-A browser showing “serial port opened” proves only that the browser opened a port; it does not prove a successful ESP32 ROM handshake or a completed flash.
+The portal currently uses the USB control protocol implemented by the official Cgotchi CLI. The browser transport is a Kairo implementation and still requires end-to-end validation against the physical device before it should be treated as production-ready. See [docs/app-store.md](docs/app-store.md).
 
-## App model\n\nKairo apps are authored in C/C++ and compiled to WebAssembly. Lua is not part of the target app architecture. The initial WAMR execution layer accepts `main.wasm` under `/apps/<app-id>/`; the stable hardware-import SDK, app package signing, install/update transactions and per-app fuel accounting are still being completed.\n\n## Firmware status and safety
+## App package layout
 
-The firmware build includes device bring-up paths for display, touch, motion, audio, BLE management, the WAMR WebAssembly runtime and an optional app filesystem. CI validates the partition map and development safety invariants. Physical peripheral acceptance remains pending.
+Each app is stored under its stable app ID:
 
-**This is not yet a production-certified firmware release.** Display orientation/colors, touch calibration, audio, buttons, power, Wi-Fi, BLE interoperability and normal boot after flashing still require physical acceptance testing.
+```text
+apps/
+  <app-id>/
+    app.json
+    release.json
+    README.md
+    releases/
+      <version>/
+        <app-bundle>.bin
+catalog/
+  apps.json
+```
 
-Secure Boot V2, flash encryption, encrypted NVS, authenticated BLE pairing/MITM, production OTA signing and irreversible eFuse provisioning are deliberately not enabled. ANCS and dynamic signed app installation are not end-to-end implemented. See [firmware/SECURITY.md](firmware/SECURITY.md) and [firmware/HARDWARE-ACCEPTANCE.md](firmware/HARDWARE-ACCEPTANCE.md).
+- `app.json` mirrors the app manifest embedded in the official bundle.
+- `release.json` records the app ID, version, target, artifact path, size and SHA-256.
+- `catalog/apps.json` is the public catalog used by the portal.
+- The portal prebuild script copies catalog metadata and app package files into Vite's static public directory.
 
-## Build and validation
+Preserve released artifacts. Publish changed app binaries under a new version directory and update the catalog and release metadata together.
 
-- Portal: `cd portal && npm install && npm run build`
-- Firmware: ESP-IDF 5.5.2 container build is defined in GitHub Actions.
-- The Pages deployment builds firmware, generates a flat browser bundle and publishes it under `/Kairo/firmware/`.
-- The standalone firmware workflow also publishes a 30-day `kairo-esp32s3-firmware` Actions artifact.
+## Current catalog
 
-See [docs/architecture.md](docs/architecture.md) and [docs/device-protocol.md](docs/device-protocol.md).
+- **Buffgotchi 1.0.0** — published app package metadata and the 128 KiB release bundle are committed under `apps/com.freebuff.buffgotchi/`. The portal build validates the MPXBNDL signature, exact byte size and SHA-256.
 
-The company-owned `ALTIO-AI-PRIVATE-LIMITED/cheeko-gotchi` repository is reference-only; all Kairo implementation changes live in this repository.
+## Local portal development
+
+```powershell
+cd portal
+npm install
+npm run check
+npm run build
+npm run dev
+```
+
+`npm run build` runs the app/catalog synchronization step before Vite builds the portal.
+
+## Firmware status
+
+The `firmware/` tree and existing firmware workflows are retained as historical Kairo development work. The current direction is to stop independent firmware development and use the official Cgotchi host firmware with guest app bundles. Do not use ESP-IDF, esptool or the Kairo firmware flasher to install a Cgotchi app bundle.
+
+The legacy firmware has not been certified as a production release. Security features and physical peripheral acceptance described in the existing firmware documentation remain incomplete.
+
+## References
+
+- [Official Cgotchi repository](https://github.com/ALTIO-AI-PRIVATE-LIMITED/Cgotchi)
+- [Official Cgotchi app SDK quickstart](https://github.com/ALTIO-AI-PRIVATE-LIMITED/Cgotchi/blob/main/guest/sdk/QUICKSTART.md)
+- [Kairo app-store implementation notes](docs/app-store.md)
