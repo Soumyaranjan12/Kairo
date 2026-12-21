@@ -1,6 +1,7 @@
-import { access, cp, mkdir, readdir } from 'node:fs/promises';
+import { access, cp, mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateAppCatalog } from './validate-app-catalog.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const portalDir = path.resolve(scriptDir, '..');
@@ -11,9 +12,12 @@ const publicDir = path.join(portalDir, 'public');
 const publicAppsDir = path.join(publicDir, 'apps');
 const publicCatalogDir = path.join(publicDir, 'catalog');
 
+await validateAppCatalog();
 await mkdir(publicCatalogDir, { recursive: true });
 await mkdir(publicAppsDir, { recursive: true });
 await cp(catalogSource, path.join(publicCatalogDir, 'apps.json'));
+await rm(publicAppsDir, { recursive: true, force: true });
+await mkdir(publicAppsDir, { recursive: true });
 
 for (const entry of await readdir(appsDir, { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
@@ -27,4 +31,4 @@ for (const entry of await readdir(appsDir, { withFileTypes: true })) {
   console.log('Published app assets:', entry.name);
 }
 
-console.log('Synchronized catalog and app release assets into portal/public.');
+console.log('Synchronized validated catalog and app release assets into portal/public.');
