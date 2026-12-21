@@ -8,7 +8,8 @@
     "build": "svelte-check && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "prebuild": "node scripts/sync-app-catalog.mjs"
+    "prebuild": "node scripts/sync-app-catalog.mjs",
+    "validate:catalog": "node scripts/validate-app-catalog.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",
