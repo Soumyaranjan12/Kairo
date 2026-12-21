@@ -190,8 +190,8 @@ export class CgotchiUsbClient {
       const storeTotal = Number(fields[4]);
       const pageCount = Number(fields[5]);
       if (![nextOffset, currentCount, storeUsed, storeTotal, pageCount].every(Number.isSafeInteger) ||
-          pageCount !== fields.length - 6 || nextOffset !== offset + pageCount ||
-          nextOffset > currentCount || (pageCount === 0 && offset < currentCount)) {
+          pageCount !== fields.length - 6 || nextOffset < offset ||
+          nextOffset > currentCount || (nextOffset === offset && offset < currentCount)) {
         throw new Error('The device returned inconsistent app inventory pagination.');
       }
       if (count !== null && currentCount !== count) throw new Error('The installed app inventory changed during the read.');
