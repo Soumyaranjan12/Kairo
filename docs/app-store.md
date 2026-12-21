@@ -6,7 +6,7 @@ Kairo uses the Cgotchi app bundle format. The repository stores each app under `
 
 The app's `app.json` mirrors the manifest embedded in the bundle. `release.json` records the app ID, version, target, relative artifact path, byte size and SHA-256. Before every build, `portal/scripts/validate-app-catalog.mjs` verifies the catalog, manifests, bundle path, MPXBNDL signature, exact byte size and SHA-256. The sync script only copies validated app packages into Vite's static public directory. A missing or altered binary blocks the build rather than publishing a broken download link.
 
-The Buffgotchi 1.0.0 catalog and release metadata are present, but the 131,072-byte bundle is currently absent from the Git branch. The exact previously tested binary must be restored at `apps/com.freebuff.buffgotchi/releases/1.0.0/buffgotchi.bin` before the portal can be published. Do not rebuild it from source; the original source was not supplied.
+The Buffgotchi 1.0.0 bundle is now committed at `apps/com.freebuff.buffgotchi/releases/1.0.0/buffgotchi.bin`. Its release metadata pins the expected 131,072-byte size and SHA-256; the build validator checks both plus the MPXBNDL signature before publishing.
 
 ## USB transport
 
