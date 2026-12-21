@@ -22,9 +22,6 @@ type SerialApi = { requestPort(options?: { filters?: Array<{ usbVendorId?: numbe
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const USB_VENDOR_ID = 0x303a;
-const USB_PRODUCT_IDS = [0x1001, 0x4001];
-
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -60,9 +57,7 @@ export class CgotchiUsbClient {
   static async connect(): Promise<CgotchiUsbClient> {
     const serial = (navigator as Navigator & { serial?: SerialApi }).serial;
     if (!serial) throw new Error('Web Serial is unavailable. Use desktop Chrome or Edge over HTTPS.');
-    const port = await serial.requestPort({
-      filters: USB_PRODUCT_IDS.map(usbProductId => ({ usbVendorId: USB_VENDOR_ID, usbProductId }))
-    });
+    const port = await serial.requestPort();
     await port.open({ baudRate: 115200 });
     try {
       await port.setSignals?.({ dataTerminalReady: true, requestToSend: true });
@@ -181,7 +176,7 @@ export class CgotchiUsbClient {
         const parts = entry.split(',');
         if (parts.length < 5 || parts.length > 7) throw new Error('The device returned a malformed app descriptor.');
         let displayName: string;
-        try { displayName = atob(parts[2]); } catch { throw new Error('The device returned an invalid app name.'); }
+        try { displayName = new TextDecoder().decode(Uint8Array.from(atob(parts[2]), char => char.charCodeAt(0))); } catch { throw new Error('The device returned an invalid app name.'); }
         const app: CgotchiAppDescriptor = {
           appId: parts[0],
           sizeBytes: Number(parts[1]),
