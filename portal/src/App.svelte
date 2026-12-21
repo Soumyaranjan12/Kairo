@@ -53,7 +53,7 @@
   <aside class="sidebar">
     <a class="brand" href="#overview" onclick={(e)=>{e.preventDefault();go('overview')}}><span class="mark"><i></i><i></i><i></i></span><span class="brand-name">kairo<small>COMPANION OS</small></span></a>
     <div class="side-label">WORKSPACE</div>
-    <nav aria-label="Main navigation">{#each nav as item}<button class:active={page===item.id} class="nav-link" onclick={()=>go(item.id)}><span class="nav-icon">{item.icon}</span>{item.label}{#if item.id==='apps'}<small>0</small>{/if}</button>{/each}</nav>
+    <nav aria-label="Main navigation">{#each nav as item}<button class:active={page===item.id} class="nav-link" onclick={()=>go(item.id)}><span class="nav-icon">{item.icon}</span>{item.label}</button>{/each}</nav>
     <div class="spacer"></div>
     <div class="device-mini"><span class="avatar">k</span><span class="device-name"><b>{connected?(kairo?.name||'Cgotchi'):'Cheeko Gotchi'}</b><small><i class:online={connected}></i>{connected?'CONNECTED':'NOT CONNECTED'}</small></span><button onclick={()=>go('device')} aria-label="Device details">···</button></div>
     <button class="settings-link" onclick={()=>settings=true}>⚙　Settings</button><div class="side-foot">KAIRO PORTAL <span>0.2.0</span></div>
