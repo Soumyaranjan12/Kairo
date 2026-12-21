@@ -13,7 +13,6 @@
   let connecting = $state(false);
   let notice = $state('');
   let error = $state(false);
-  let search = $state('');
   let settings = $state(false);
   let compact = $state(false);
   const bluetoothSupported = typeof navigator !== 'undefined' && 'bluetooth' in navigator;
