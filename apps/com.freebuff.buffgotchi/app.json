@@ -1,12 +1,15 @@
 {
   "schema_version": 1,
   "package_type": "app",
-  "id": "com.freebuff.buffgotchi",
-  "display_name": "Buffgotchi",
-  "version": "1.0.0",
-  "target": "xtensa",
+  "display_name": {
+    "default": "en",
+    "values": {
+      "en": "Buffgotchi"
+    }
+  },
   "core_abi": 131072,
   "requirements": {
+    "schema_version": 1,
     "display": {
       "layouts": [
         "square",
@@ -21,9 +24,5 @@
     "any_of": [],
     "services": {}
   },
-  "artifact": {
-    "path": "apps/com.freebuff.buffgotchi/releases/1.0.0/buffgotchi.bin",
-    "size_bytes": 131072,
-    "sha256": "5b6d079da7af21b62ffbf44abcaeb716fb7ac90bdde684204f14b846c2ad0334"
-  }
+  "version": "1.0.0"
 }
