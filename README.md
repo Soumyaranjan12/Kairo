@@ -53,8 +53,8 @@ Preserve released artifacts. Publish changed app binaries under a new version di
 
 ## Current catalog
 
-- **Buffgotchi 1.0.0** — `com.freebuff.buffgotchi`, ESP32-S3 / Xtensa, 128 KiB.
-- The current Kairo package contains the tested binary only; its original source code has not been supplied.
+- **Buffgotchi 1.0.0** — catalog metadata is present for `com.freebuff.buffgotchi`, ESP32-S3 / Xtensa, 128 KiB.
+- The release binary is not currently present in the Git branch. The release validator intentionally blocks portal builds and deployment until the exact previously tested artifact is restored. The original source code has not been supplied.
 
 ## Local portal development
 
