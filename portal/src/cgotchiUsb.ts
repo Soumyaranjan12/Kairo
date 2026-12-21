@@ -63,13 +63,32 @@ export class CgotchiUsbClient {
       await port.setSignals?.({ dataTerminalReady: true, requestToSend: true });
       await port.setSignals?.({ dataTerminalReady: false, requestToSend: false });
       const client = new CgotchiUsbClient(port);
-      const hello = (await client.request('HELLO', '', 20000)).split(/\s+/);
+      let helloLine = '';
+      let handshakeError: Error | null = null;
+      const deadline = Date.now() + 20000;
+      while (!helloLine && Date.now() < deadline) {
+        try {
+          helloLine = await client.request('HELLO', '', Math.min(2000, Math.max(100, deadline - Date.now())));
+        } catch (error) {
+          const reason = error instanceof Error ? error : new Error('USB handshake failed.');
+          if (!reason.message.toLowerCase().includes('timed out')) {
+            await client.disconnect();
+            throw reason;
+          }
+          handshakeError = reason;
+        }
+      }
+      if (!helloLine) {
+        await client.disconnect();
+        throw handshakeError ?? new Error('The Cgotchi device did not answer the USB handshake.');
+      }
+      const hello = helloLine.split(/\s+/);
       if (hello.length !== 4 || hello[0] !== 'HELLO' || hello[1] !== '1') {
         await client.disconnect();
         throw new Error('The selected device did not return a compatible Cgotchi USB handshake.');
       }
       const deviceChunkSize = Number(hello[2]);
-      if (!Number.isInteger(deviceChunkSize) || deviceChunkSize < 1) {
+      if (!Number.isSafeInteger(deviceChunkSize) || deviceChunkSize < 1) {
         await client.disconnect();
         throw new Error('The Cgotchi device returned an invalid USB chunk size.');
       }
@@ -167,8 +186,12 @@ export class CgotchiUsbClient {
       if (fields.length < 6 || fields[0] !== 'APP_LIST') throw new Error('The device returned a malformed app inventory.');
       const nextOffset = Number(fields[1]);
       const currentCount = Number(fields[2]);
+      const storeUsed = Number(fields[3]);
+      const storeTotal = Number(fields[4]);
       const pageCount = Number(fields[5]);
-      if (![nextOffset, currentCount, pageCount].every(Number.isInteger) || pageCount !== fields.length - 6 || nextOffset < offset || nextOffset > currentCount) {
+      if (![nextOffset, currentCount, storeUsed, storeTotal, pageCount].every(Number.isSafeInteger) ||
+          pageCount !== fields.length - 6 || nextOffset !== offset + pageCount ||
+          nextOffset > currentCount || (pageCount === 0 && offset < currentCount)) {
         throw new Error('The device returned inconsistent app inventory pagination.');
       }
       if (count !== null && currentCount !== count) throw new Error('The installed app inventory changed during the read.');
@@ -202,8 +225,11 @@ export class CgotchiUsbClient {
     await this.send(id, 'APP_INSTALL_BEGIN', `${appId} ${bytes.length} ${digest}`);
     const ready = (await this.response(id)).split(/\s+/);
     if (ready.length !== 2 || ready[0] !== 'INSTALL_READY') throw new Error('Device rejected the app installation session.');
-    const chunkSize = Math.min(this.chunkSize, Number(ready[1]));
-    if (!Number.isInteger(chunkSize) || chunkSize < 1) throw new Error('Device returned an invalid app installation chunk size.');
+    const deviceChunkSize = Number(ready[1]);
+    if (!Number.isSafeInteger(deviceChunkSize) || deviceChunkSize < 1) {
+      throw new Error('Device returned an invalid app installation chunk size.');
+    }
+    const chunkSize = Math.min(this.chunkSize, deviceChunkSize);
     onProgress(0);
     try {
       for (let offset = 0; offset < bytes.length; offset += chunkSize) {
