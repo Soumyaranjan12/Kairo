@@ -42,7 +42,7 @@ export class CgotchiUsbClient {
   private nextRequestId = 1;
   private receiveBuffer = '';
   private lines: string[] = [];
-  private waiters: Array<(line: string) => void> = [];
+  private waiters: Array<{ resolve: (line: string) => void; reject: (error: Error) => void }> = [];
   private readTask: Promise<void>;
   private chunkSize = 3072;
 
@@ -93,15 +93,15 @@ export class CgotchiUsbClient {
           const line = this.receiveBuffer.slice(0, newline).replace(/\r$/, '');
           this.receiveBuffer = this.receiveBuffer.slice(newline + 1);
           const waiter = this.waiters.shift();
-          if (waiter) waiter(line);
+          if (waiter) waiter.resolve(line);
           else this.lines.push(line);
           newline = this.receiveBuffer.indexOf('\n');
         }
       }
     } catch (error) {
       if (!this.closed) {
-        const message = error instanceof Error ? error.message : 'USB read failed.';
-        for (const waiter of this.waiters.splice(0)) waiter('MPX1 0 ERROR ' + message);
+        const failure = error instanceof Error ? error : new Error('USB read failed.');
+        for (const waiter of this.waiters.splice(0)) waiter.reject(failure);
       }
     }
   }
@@ -109,16 +109,17 @@ export class CgotchiUsbClient {
   private async readLine(timeoutMs: number): Promise<string> {
     if (this.lines.length) return this.lines.shift()!;
     return new Promise((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        const index = this.waiters.indexOf(onLine);
+      let timer = 0;
+      const waiter = {
+        resolve: (line: string) => { window.clearTimeout(timer); resolve(line); },
+        reject: (error: Error) => { window.clearTimeout(timer); reject(error); }
+      };
+      timer = window.setTimeout(() => {
+        const index = this.waiters.indexOf(waiter);
         if (index >= 0) this.waiters.splice(index, 1);
         reject(new Error('Timed out waiting for the Cgotchi USB response.'));
       }, timeoutMs);
-      const onLine = (line: string) => {
-        window.clearTimeout(timer);
-        resolve(line);
-      };
-      this.waiters.push(onLine);
+      this.waiters.push(waiter);
     });
   }
 
