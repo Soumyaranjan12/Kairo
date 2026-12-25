@@ -94,7 +94,7 @@ void kairo_pet_create(lv_obj_t *parent)
     s_pet.root = lv_obj_create(parent);
     lv_obj_remove_style_all(s_pet.root);
     lv_obj_set_size(s_pet.root, 94, 132);
-    lv_obj_set_pos(s_pet.root, 190, 72);
+    lv_obj_set_pos(s_pet.root, 136, 150);
     lv_obj_clear_flag(s_pet.root, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *name = lv_label_create(s_pet.root);
